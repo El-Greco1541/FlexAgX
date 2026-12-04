@@ -237,20 +237,23 @@ static const float ClipGuard = 2.0;
 #define _FA_AWB_GAIN_LIMIT_LOG (0.3364722366212129)
 #define _FA_AWB_CONF_ENTER (0.35)
 #define _FA_AWB_CONF_EXIT (0.20)
-#define _FA_AWB_CUT_CHROMA (0.12)
+#define _FA_AWB_CUT_CHROMA (0.06)
 #define _FA_AWB_TAU (1.2)
-#define _FA_AWB_MAX_RATE (0.25)
+#define _FA_AWB_MAX_RATE (0.20)
 #define _FA_AWB_CUT_TAU (0.45)
 #define _FA_AWB_CUT_RATE (0.35)
 #define _FA_AWB_UNCERTAIN_HOLD (1.5)
+#define _FA_AWB_RELAX_HOLD (6.0)
 #define _FA_AWB_RELAX_RATE (0.35)
+#define _FA_AWB_DEADBAND (0.015)
+#define _FA_AWB_TGT_STEP (0.08)
 #define _FA_AWB_AGREEMENT_SIGMA (0.15)
 #define _FA_AWB_TARGET_TAU (0.3)
 #define _FA_AWB_STRENGTH_TAU (0.25)
 #define _FA_AWB_E1_CAP (0.5)
 #define _FA_AWB_EDGE_MIN (0.02)
-#define _FA_AWB_PLAUS_CHROMA_LO (0.45)
-#define _FA_AWB_PLAUS_CHROMA_HI (0.80)
+#define _FA_AWB_PLAUS_CHROMA_LO (0.50)
+#define _FA_AWB_PLAUS_CHROMA_HI (1.10)
 
 static const float3 FA_LUMA = float3(0.2126, 0.7152, 0.0722);
 
@@ -338,6 +341,9 @@ groupshared uint FA_P1White;
 groupshared uint FA_P1Samples;
 groupshared int  FA_UpdateHistRef;
 groupshared float4 FA_AwbRed[_FA_AWB_RED_FLOATS];
+groupshared float3 FA_AwbMu;
+groupshared float3 FA_AwbMuInit;
+groupshared float  FA_AwbMuW0;
 
 float FA_SRGBDecode1(float c)
 {
@@ -1014,19 +1020,38 @@ float FA_AwbPlausibility(float3 e)
     denom = (abs(denom) < 1.0e-4) ? ((denom < 0.0) ? -1.0e-4 : 1.0e-4) : denom;
     float n = (x - 0.3320) / denom;
     float cct = 449.0 * n * n * n + 3525.0 * n * n + 6823.3 * n + 5520.33;
-    float cctPlaus = (cct > 1000.0 && cct < 25000.0)
-                   ? (0.15 + 0.85 * smoothstep(1500.0, 2600.0, cct)
-                           * (1.0 - smoothstep(11000.0, 20000.0, cct)))
+    float cctPlaus = (cct > 800.0 && cct < 30000.0)
+                   ? (0.35 + 0.65 * smoothstep(1200.0, 2200.0, cct)
+                           * (1.0 - smoothstep(14000.0, 26000.0, cct)))
                    : 0.0;
+    float duvPlaus = 0.0;
+    if (cct > 800.0 && cct < 30000.0)
+    {
+        float lu = 1000.0 / cct;
+        float lu2 = lu * lu;
+        float lu3 = lu2 * lu;
+        float lx = (cct < 4000.0)
+            ? -0.2661239 * lu3 - 0.2343580 * lu2 + 0.8776956 * lu + 0.179910
+            : -3.0258469 * lu3 + 2.1070379 * lu2 + 0.2226347 * lu + 0.240390;
+        float ly;
+        if (cct < 2222.0)
+            ly = -1.1063814 * lx * lx * lx - 1.34811020 * lx * lx + 2.18555832 * lx - 0.20219683;
+        else if (cct < 4000.0)
+            ly = -0.9549476 * lx * lx * lx - 1.37418593 * lx * lx + 2.09137015 * lx - 0.16748867;
+        else
+            ly = 3.0817580 * lx * lx * lx - 5.87338670 * lx * lx + 3.75112997 * lx - 0.37001483;
+        float duv = length(float2(x - lx, y - ly));
+        duvPlaus = 1.0 - smoothstep(0.008, 0.03, duv);
+    }
     float3 logE = log(max(e, 1.0e-6));
     float chroma = length(logE - dot(logE, FA_LUMA));
-    float chromaPlaus = 1.0 - 0.90 * smoothstep(_FA_AWB_PLAUS_CHROMA_LO, _FA_AWB_PLAUS_CHROMA_HI, chroma);
-    return saturate(cctPlaus * chromaPlaus);
+    float chromaPlaus = 1.0 - 0.75 * smoothstep(_FA_AWB_PLAUS_CHROMA_LO, _FA_AWB_PLAUS_CHROMA_HI, chroma);
+    return saturate(cctPlaus * chromaPlaus * duvPlaus);
 }
 
-float3 FA_AwbCorrectionLog(float3 e)
+float3 FA_AwbCorrectionLog(float3 e, float3 refWhite)
 {
-    float3 corr = 1.0 / max(e, 1.0e-4);
+    float3 corr = refWhite / max(e, 1.0e-4);
     corr /= max(dot(corr, FA_LUMA), 1.0e-6);
     float3 l = log(max(corr, 1.0e-6));
     l -= dot(l, FA_LUMA);
@@ -1518,8 +1543,10 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
     float e50Prev = tex2Dfetch(FA_StateStorage, int2(0, 0)).x;
     if (!FA_Finite1(e50Prev)) e50Prev = 0.0;
     float sceneLuma = exp2(clamp(e50Prev, _FA_LOG_MIN, _FA_LOG_MAX));
-    float awbBrightMin = clamp(sceneLuma * 4.0, 0.08, _FA_AWB_BRIGHT_MIN);
-    float awbEdgeMin = clamp(sceneLuma * 8.0, 0.002, _FA_AWB_EDGE_MIN);
+    float awbBrightMin = lerp(0.08, _FA_AWB_BRIGHT_MIN,
+                              smoothstep(0.08, _FA_AWB_BRIGHT_MIN, sceneLuma * 4.0));
+    float awbEdgeMin   = lerp(0.002, _FA_AWB_EDGE_MIN,
+                              smoothstep(0.002, _FA_AWB_EDGE_MIN, sceneLuma * 8.0));
 
     float2 halfSize = 0.5 * float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
     float invDiag2 = 1.0 / (halfSize.x * halfSize.x + halfSize.y * halfSize.y);
@@ -1579,29 +1606,43 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
 
                     if (doAwb)
                     {
+                        float3 cA = c;
+                        float nA = 1.0;
+                        bool px1 = (samplePos.x + 1 < BUFFER_WIDTH);
+                        bool py1 = (samplePos.y + 1 < BUFFER_HEIGHT);
+                        if (px1) { cA += FA_Sanitize(FA_Decode(tex2Dfetch(FA_BackBufferSampler, samplePos + int2(1, 0)).rgb)); nA += 1.0; }
+                        if (py1) { cA += FA_Sanitize(FA_Decode(tex2Dfetch(FA_BackBufferSampler, samplePos + int2(0, 1)).rgb)); nA += 1.0; }
+                        if (px1 && py1) { cA += FA_Sanitize(FA_Decode(tex2Dfetch(FA_BackBufferSampler, samplePos + int2(1, 1)).rgb)); nA += 1.0; }
+                        cA = FA_Sanitize(cA / nA);
+
+                        float YA = dot(cA, FA_LUMA);
+                        valid = (YA > _FA_AWB_DARK_MIN) && (max(cA.r, max(cA.g, cA.b)) < _FA_AWB_CLIP_MAX);
+
                         if (valid)
                         {
-                            float3 cc = c;
+                            float3 cc = cA;
                             float ccMax = max(cc.r, max(cc.g, cc.b));
                             if (ccMax > _FA_AWB_E1_CAP)
-                                cc *= _FA_AWB_E1_CAP / ccMax;
+                                cc *= lerp(1.0, _FA_AWB_E1_CAP / ccMax,
+                                           saturate((ccMax - _FA_AWB_E1_CAP) * 10.0));
                             float c3r = cc.r * cc.r * cc.r;
                             float c3g = cc.g * cc.g * cc.g;
                             float c3b = cc.b * cc.b * cc.b;
-                            float invSum = 1.0 / max(c.r + c.g + c.b, 1.0e-6);
-                            float rn = c.r * invSum;
-                            float bn = c.b * invSum;
+                            float invSum = 1.0 / max(cc.r + cc.g + cc.b, 1.0e-6);
+                            float rn = cc.r * invSum;
+                            float bn = cc.b * invSum;
 
                             acc0 += w * float4(1.0, c3r, c3g, c3b);
                             float rnC = rn - (1.0 / 3.0);
                             float bnC = bn - (1.0 / 3.0);
                             acc3 += w * float4(0.0, rn, rnC * rnC, bn);
-                            acc4 += w * float4(bnC * bnC, Y, 0.0, 0.0);
-                            if (Y >= awbBrightMin)
+                            acc4 += w * float4(bnC * bnC, YA, 0.0, 0.0);
+                            if (YA >= awbBrightMin)
                             {
-                                float cMaxB = max(c.r, max(c.g, c.b));
-                                float nu = min(c.r, min(c.g, c.b)) / max(cMaxB, 1.0e-6);
-                                acc1 += w * nu * nu * float4(c.r, c.g, c.b, 1.0);
+                                float cMaxB = max(cA.r, max(cA.g, cA.b));
+                                float nu = min(cA.r, min(cA.g, cA.b)) / max(cMaxB, 1.0e-6);
+                                float nu2 = nu * nu;
+                                acc1 += w * nu2 * nu2 * float4(cA.r, cA.g, cA.b, 1.0);
                             }
                         }
                         acc4.w += w;
@@ -1622,12 +1663,15 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
                 {
                     if (rowV[ei] && rowV[ei - 1])
                     {
-                        float3 d = abs(rowC[ei] - rowC[ei - 1]);
-                        if (max(d.r, max(d.g, d.b)) >= awbEdgeMin)
+                        float3 dRaw = rowC[ei] - rowC[ei - 1];
+                        float dMag = max(abs(dRaw.r), max(abs(dRaw.g), abs(dRaw.b)));
+                        if (dMag >= awbEdgeMin)
                         {
+                            if (dot(dRaw, FA_LUMA) < 0.0) dRaw = -dRaw;
                             float ew = 0.5 * (rowW[ei] + rowW[ei - 1]);
-                            acc2 += ew * float4(d.r, d.g, d.b, 1.0);
-                            acc3.x += ew * abs(dot(d, FA_LUMA));
+                            acc2 += ew * float4(dRaw.r, dRaw.g, dRaw.b, 1.0);
+                            acc3.x += ew * abs(dot(dRaw, FA_LUMA));
+                            acc4.z += ew * length(dRaw);
                         }
                     }
                 }
@@ -1639,12 +1683,15 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
                 {
                     if (rowV[vi] && prevV[vi])
                     {
-                        float3 d = abs(rowC[vi] - prevC[vi]);
-                        if (max(d.r, max(d.g, d.b)) >= awbEdgeMin)
+                        float3 dRaw = rowC[vi] - prevC[vi];
+                        float dMag = max(abs(dRaw.r), max(abs(dRaw.g), abs(dRaw.b)));
+                        if (dMag >= awbEdgeMin)
                         {
+                            if (dot(dRaw, FA_LUMA) < 0.0) dRaw = -dRaw;
                             float ew = 0.5 * (rowW[vi] + prevW[vi]);
-                            acc2 += ew * float4(d.r, d.g, d.b, 1.0);
-                            acc3.x += ew * abs(dot(d, FA_LUMA));
+                            acc2 += ew * float4(dRaw.r, dRaw.g, dRaw.b, 1.0);
+                            acc3.x += ew * abs(dot(dRaw, FA_LUMA));
+                            acc4.z += ew * length(dRaw);
                         }
                     }
                 }
@@ -1763,14 +1810,61 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
         barrier();
     }
 
+    float4 A0, A1, A2, A3, A4;
+
     if (lane == 0)
     {
-        float4 A0 = FA_AwbRed[0];
-        float4 A1 = FA_AwbRed[256];
-        float4 A2 = FA_AwbRed[512];
-        float4 A3 = FA_AwbRed[768];
-        float4 A4 = FA_AwbRed[1024];
+        A0 = FA_AwbRed[0];
+        A1 = FA_AwbRed[256];
+        A2 = FA_AwbRed[512];
+        A3 = FA_AwbRed[768];
+        A4 = FA_AwbRed[1024];
 
+        FA_AwbMu = (A0.x > 1.0e-6)
+                 ? FA_AwbNormLuma(pow(max(A0.yzw / A0.x, float3(0.0, 0.0, 0.0)), 1.0 / 3.0))
+                 : float3(1.0, 1.0, 1.0);
+        FA_AwbMuInit = FA_AwbMu;
+        FA_AwbMuW0 = A0.x;
+    }
+    barrier();
+
+    for (int irls = 0; irls < 2; ++irls)
+    {
+        float3 sumWE = float3(0.0, 0.0, 0.0);
+        float sumW = 0.0;
+        for (uint gI = lane; gI < groupCount; gI += 256u)
+        {
+            uint gxI = gI % awbGX;
+            uint gyI = gI / awbGX;
+            float4 Ag = tex2Dfetch(FA_AwbGroupsStorage, int2((int)(gxI * 5u), (int)gyI));
+            if (Ag.x > 1.0e-6)
+            {
+                float3 eg = FA_AwbNormLuma(pow(max(Ag.yzw / Ag.x, float3(0.0, 0.0, 0.0)), 1.0 / 3.0));
+                float3 dev = eg - FA_AwbMu;
+                float wg = Ag.x / (1.0 + dot(dev, dev) * 44.444);
+                sumWE += wg * eg;
+                sumW += wg;
+            }
+        }
+        FA_AwbRed[lane] = float4(sumWE, sumW);
+        barrier();
+        [unroll]
+        for (uint sI = 128u; sI > 0u; sI >>= 1)
+        {
+            if (lane < sI) FA_AwbRed[lane] += FA_AwbRed[lane + sI];
+            barrier();
+        }
+        if (lane == 0)
+        {
+            FA_AwbMu = (FA_AwbRed[0].w > 1.0e-6 && FA_AwbRed[0].w > 0.05 * FA_AwbMuW0)
+                     ? FA_AwbNormLuma(FA_AwbRed[0].xyz / FA_AwbRed[0].w)
+                     : FA_AwbMuInit;
+        }
+        barrier();
+    }
+
+    if (lane == 0)
+    {
         float Nw = A0.x;
         float sampledWeight = A4.w;
         float validFraction = Nw / max(sampledWeight, 1.0e-6);
@@ -1792,28 +1886,26 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
         float countTerm = smoothstep(64.0, 256.0, Nw)
                         * max(smoothstep(0.10, 0.35, validFraction),
                               smoothstep(0.005, 0.02, validFraction) * smoothstep(1024.0, 4096.0, Nw));
-        float exposureTerm = smoothstep(0.004, 0.02, meanY) * (1.0 - smoothstep(0.55, 0.85, meanY));
+        float exposureTerm = smoothstep(0.004, 0.02, meanY) * (1.0 - smoothstep(0.65, 0.92, meanY));
         float edgePresence = smoothstep(16.0, 64.0, A2.w);
         float diversityTerm = smoothstep(0.008, 0.045, stdC) * edgePresence;
 
-        float3 e1 = float3(0.0, 0.0, 0.0);
+        float3 e1 = FA_AwbMu;
         float conf1 = 0.0;
-        if (min(A0.y, min(A0.z, A0.w)) > 0.0)
+        if (max(A0.y, max(A0.z, A0.w)) > 0.0)
         {
-            e1 = FA_AwbNormLuma(pow(max(float3(A0.y, A0.z, A0.w), float3(0.0, 0.0, 0.0)), 1.0 / 3.0));
             conf1 = FA_AwbPlausibility(e1) * countTerm
-                  * exposureTerm * lerp(0.15, 1.0, diversityTerm)
-                  * dominancePenalty * bimodalPenalty;
+                  * exposureTerm * lerp(0.15, 1.0, diversityTerm);
         }
 
         float3 e2 = float3(0.0, 0.0, 0.0);
         float conf2 = 0.0;
-        if (A1.w >= 16.0)
+        if (A1.w >= 10.0)
         {
             e2 = FA_AwbNormLuma(A1.xyz / A1.w);
             conf2 = FA_AwbPlausibility(e2)
-                  * smoothstep(0.01, 0.06, A1.w / max(Nw, 1.0e-6))
-                  * smoothstep(16.0, 64.0, A1.w);
+                  * smoothstep(0.006, 0.04, A1.w / max(Nw, 1.0e-6))
+                  * smoothstep(10.0, 48.0, A1.w);
         }
 
         float3 e3 = float3(0.0, 0.0, 0.0);
@@ -1821,13 +1913,17 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
         if (A2.w >= 16.0)
         {
             float meanEdge = A3.x / A2.w;
-            e3 = FA_AwbNormLuma(A2.xyz / A2.w);
+            float meanAbsD = A4.z / max(A2.w, 1.0e-6);
+            float3 e3raw = A2.xyz / A2.w;
+            float consistency = length(e3raw) / max(meanAbsD, 1.0e-4);
+            e3 = FA_AwbNormLuma(e3raw);
             conf3 = FA_AwbPlausibility(e3)
                   * smoothstep(0.005, 0.04, A2.w / max(Nw, 1.0e-6))
                   * smoothstep(16.0, 64.0, A2.w)
                   * smoothstep(0.002, 0.015, meanEdge)
                   * (1.0 - smoothstep(0.8, 1.6, meanEdge))
-                  * exposureTerm;
+                  * exposureTerm
+                  * smoothstep(0.15, 0.45, consistency);
         }
 
         float3 fused = float3(0.0, 0.0, 0.0);
@@ -1836,22 +1932,28 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
         float totalBase = conf1 + conf2 + conf3;
         if (totalBase > 1.0e-4)
         {
-            float3 c1 = FA_AwbCorrectionLog(e1);
-            float3 c2 = FA_AwbCorrectionLog(e2);
-            float3 c3 = FA_AwbCorrectionLog(e3);
+            float3 d65 = FA_TempWhiteRGB(6500.0);
+            float3 c1 = FA_AwbCorrectionLog(e1, d65);
+            float3 c2 = FA_AwbCorrectionLog(e2, d65);
+            float3 c3 = FA_AwbCorrectionLog(e3, d65);
             fused = (conf1 * c1 + conf2 * c2 + conf3 * c3) / totalBase;
 
-            float spread = (conf1 * dot(c1 - fused, c1 - fused)
-                          + conf2 * dot(c2 - fused, c2 - fused)
-                          + conf3 * dot(c3 - fused, c3 - fused)) / totalBase;
+            float spreadW = (conf1 * dot(c1 - fused, c1 - fused)
+                           + conf2 * dot(c2 - fused, c2 - fused)
+                           + conf3 * dot(c3 - fused, c3 - fused)) / totalBase;
+            float spreadU = 0.0;
+            float nv = 0.0;
+            if (conf1 > 0.0) { spreadU += dot(c1 - fused, c1 - fused); nv += 1.0; }
+            if (conf2 > 0.0) { spreadU += dot(c2 - fused, c2 - fused); nv += 1.0; }
+            if (conf3 > 0.0) { spreadU += dot(c3 - fused, c3 - fused); nv += 1.0; }
+            spreadU = (nv > 0.0) ? (spreadU / nv) : 0.0;
+            float spread = max(spreadW, 0.5 * spreadU);
             agreement = exp(-spread / (_FA_AWB_AGREEMENT_SIGMA * _FA_AWB_AGREEMENT_SIGMA));
 
-            float top2 = max(min(conf1, conf2), max(min(conf1, conf3), min(conf2, conf3)));
-            float leadConf = (top2 > 1.0e-6) ? top2 : (0.5 * max(conf1, max(conf2, conf3)));
-
             float plausFused = FA_AwbPlausibility(FA_AwbNormLuma(exp(-fused)));
-            float flatGate = smoothstep(0.002, 0.012, stdC);
-            fusedConf = saturate(leadConf * 2.0) * agreement * plausFused * flatGate;
+            float flatGate = smoothstep(0.003, 0.02, stdC);
+            fusedConf = saturate(totalBase * 0.8) * agreement * plausFused * flatGate
+                      * dominancePenalty * bimodalPenalty;
 
             fused = clamp(fused, -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
         }
@@ -1888,15 +1990,16 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
 
         if (!stalled)
         {
+            float histD = tex2Dfetch(FA_StateStorage, int2(2, 0)).y;
+            if (!FA_Finite1(histD) || histD < 0.0 || histD > 4.0) histD = 0.0;
             bool sceneCut = false;
             if (haveScene && s2.w > 0.5 && s3.w > 0.5)
             {
                 float lumaJump = abs(meanY - meanYPrev) / max(max(meanY, meanYPrev), 0.02);
                 float chromaJump = abs(meanRn - meanRnPrev) + abs(meanBn - meanBnPrev);
-                float histD = tex2Dfetch(FA_StateStorage, int2(2, 0)).y;
-                if (!FA_Finite1(histD)) histD = 0.0;
                 sceneCut = (chromaJump > _FA_AWB_CUT_CHROMA)
-                        || (lumaJump > 0.45 && histD > SceneChangeSensitivity);
+                        || (lumaJump > 0.40 && histD > 0.30)
+                        || (histD > 0.60);
             }
 
             float recentCut = sceneCut ? 1.0 : s3.x * exp(-total / 0.5);
@@ -1910,12 +2013,20 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
 
             if (confident)
             {
-                tgt = lerp(tgt, fused, (1.0 - exp(-total / _FA_AWB_TARGET_TAU)) * agreement);
+                float3 err = fused - tgt;
+                float maxErr = max(abs(err.r), max(abs(err.g), abs(err.b)));
+                if (maxErr >= _FA_AWB_DEADBAND)
+                {
+                    float3 tgtStep = (fused - tgt)
+                                   * ((1.0 - exp(-total / _FA_AWB_TARGET_TAU)) * agreement);
+                    float tgtCap = _FA_AWB_TGT_STEP * (1.0 + 2.0 * recentCut);
+                    tgt += clamp(tgtStep, -tgtCap, tgtCap);
+                }
                 uncertain = 0.0;
             }
             else
             {
-                uncertain += total;
+                uncertain = min(uncertain + total, 3600.0);
                 if (sceneCut)
                     uncertain = max(uncertain, _FA_AWB_UNCERTAIN_HOLD + 1.0e-3);
             }
@@ -1925,15 +2036,18 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
             tgt -= dot(tgt, FA_LUMA);
             tgt = clamp(tgt, -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
 
-            float cutBoost = confident ? recentCut : 0.0;
+            float cutBoost = recentCut;
             float tau = lerp(_FA_AWB_TAU, _FA_AWB_CUT_TAU, cutBoost);
             float cap = lerp(_FA_AWB_MAX_RATE, _FA_AWB_CUT_RATE, cutBoost);
             if (s2.w < 0.5) cur = float3(0.0, 0.0, 0.0);
 
+            bool relaxActive = (uncertain > _FA_AWB_UNCERTAIN_HOLD)
+                            && ((histD > SceneChangeSensitivity && recentCut < 0.5)
+                                || uncertain > _FA_AWB_RELAX_HOLD);
             [loop]
             for (int st = 0; st < steps; ++st)
             {
-                if (uncertain > _FA_AWB_UNCERTAIN_HOLD)
+                if (relaxActive)
                     tgt *= exp(-sdt * _FA_AWB_RELAX_RATE);
                 float3 delta = tgt - cur;
                 float maxStep = cap * sdt;
@@ -1959,12 +2073,14 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
                               haveScene ? 1.0 : 0.0));
         }
 
-        float3 applied = clamp(cur * strengthSm,
+        float confScale = saturate(smoothedConf * 2.0);
+        float3 applied = clamp(cur * strengthSm * confScale,
                                -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
-        float3 targetWhite = exp(-applied);
-        float3 whiteN = targetWhite / max(dot(targetWhite, FA_LUMA), 1.0e-6);
-        float3 lmsEstimate = mul(FA_RGB_TO_LMS, whiteN);
-        float3 awbGain = clamp(1.0 / max(lmsEstimate, float3(1.0e-4, 1.0e-4, 1.0e-4)),
+        float3 d65White = FA_TempWhiteRGB(6500.0);
+        float3 illum = FA_AwbNormLuma(d65White * exp(-applied));
+        float3 lmsEstimate = mul(FA_RGB_TO_LMS, illum);
+        float3 lmsNeutral = mul(FA_RGB_TO_LMS, d65White);
+        float3 awbGain = clamp(lmsNeutral / max(lmsEstimate, float3(1.0e-4, 1.0e-4, 1.0e-4)),
                                0.5, 2.0);
 
         tex2Dstore(FA_WBStorage, int2(0, 0), float4(awbGain, 0.0));
@@ -1991,8 +2107,11 @@ void FA_HueCS(uint3 id : SV_DispatchThreadID)
     if (AutoWhiteBalance)
     {
         float3 corrected = FA_WhiteBalance(src, wbGain);
-        float roll = min(1.0 - smoothstep(0.80, 0.97, max(corrected.r, max(corrected.g, corrected.b))),
-                         smoothstep(0.0, 0.02, min(src.r, min(src.g, src.b))));
+        float srcMax = max(src.r, max(src.g, src.b));
+        float correctedMax = max(corrected.r, max(corrected.g, corrected.b));
+        float roll = min(1.0 - smoothstep(0.80, 0.97, srcMax),
+                         1.0 - smoothstep(0.985, 1.10, correctedMax));
+        roll = min(roll, smoothstep(0.0, 0.02, min(src.r, min(src.g, src.b))));
         toneInput = max(src + (corrected - src) * roll, 0.0);
     }
 
