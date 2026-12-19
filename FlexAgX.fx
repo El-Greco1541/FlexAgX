@@ -55,7 +55,7 @@ uniform int InputEncoding <
     ui_label = "Game Colour Curve";
     ui_type = "combo";
     ui_items = "sRGB\0Gamma 2.2\0";
-    ui_tooltip = "The brightness curve your game uses. Most games use sRGB. Auto White Balance statistics assume this is set correctly; picking the wrong curve skews its colour estimate slightly.";
+    ui_tooltip = "The brightness curve your game uses. Most games use sRGB. Set it wrong and Auto White Balance gets a little less accurate.";
 > = 0;
 
 uniform int OutputEncoding <
@@ -63,7 +63,7 @@ uniform int OutputEncoding <
     ui_label = "Monitor Colour Curve";
     ui_type = "combo";
     ui_items = "sRGB\0Gamma 2.2\0";
-    ui_tooltip = "The brightness curve your monitor uses. Leave on sRGB unless you know it differs.";
+    ui_tooltip = "The brightness curve your monitor uses. Leave on sRGB unless you know yours differs.";
 > = 0;
 
 uniform float OverallStrength <
@@ -72,43 +72,28 @@ uniform float OverallStrength <
     ui_type = "slider";
     ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
     ui_units = "%";
-    ui_tooltip = "How strongly the effect is applied. 0% turns it off.";
+    ui_tooltip = "How strong the effect is. 0% turns it off.";
 > = 100.0;
 
 uniform bool Dithering <
     ui_category = "Main";
     ui_label = "Dithering";
-    ui_tooltip = "Adds faint noise to smooth gradients to prevent colour banding.";
+    ui_tooltip = "Adds faint noise to smooth gradients to hide colour banding.";
 > = true;
 
-uniform float ExposureOffset <
+uniform float BrightnessOffset <
     ui_category = "Brightness";
-    ui_label = "Brightness";
+    ui_label = "Brightness Offset";
     ui_type = "slider";
-    ui_min = -2.0; ui_max = 2.0; ui_step = 0.1;
+    ui_min = -3.0; ui_max = 3.0; ui_step = 0.05;
     ui_units = " EV";
-    ui_tooltip = "Makes the whole image brighter or darker.";
+    ui_tooltip = "Manually brightens or darkens the image on top of automatic exposure. Positive brightens, negative darkens. 0 EV means no change.";
 > = 0.0;
-
-uniform float AutoExposureStrength <
-    ui_category = "Brightness";
-    ui_label = "Auto Brightness";
-    ui_type = "slider";
-    ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
-    ui_units = "%";
-    ui_tooltip = "Automatically adjusts brightness to suit the scene. 0% turns it off.";
-> = 30.0;
-
-uniform bool FreezeExposure <
-    ui_category = "Brightness";
-    ui_label = "Hold Brightness";
-    ui_tooltip = "Freezes auto brightness and the highlight point where they are.";
-> = false;
 
 uniform bool AutoHighlightKnee <
     ui_category = "Highlights and Shadows";
     ui_label = "Auto Highlights";
-    ui_tooltip = "Automatically picks where bright areas start to soften, based on the scene.";
+    ui_tooltip = "Automatically sets where bright areas start to soften, based on the scene.";
 > = true;
 
 uniform float HighlightKnee <
@@ -116,7 +101,7 @@ uniform float HighlightKnee <
     ui_label = "Highlight Start";
     ui_type = "slider";
     ui_min = 0.40; ui_max = 0.55; ui_step = 0.01;
-    ui_tooltip = "Where bright areas start softening toward white. Lower affects more of the bright range. Only used when Auto Highlights is off.";
+    ui_tooltip = "Where bright areas start to soften toward white. Lower softens more of the brights. Only used when Auto Highlights is off.";
 > = 0.50;
 
 uniform float ShadowPreservation <
@@ -125,8 +110,8 @@ uniform float ShadowPreservation <
     ui_type = "slider";
     ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
     ui_units = "%";
-    ui_tooltip = "Keeps dark areas from turning flat black. 0% turns it off.";
-> = 50.0;
+    ui_tooltip = "Stops dark areas from turning flat black. 0% turns it off.";
+> = 100.0;
 
 uniform float HueRestoration <
     ui_category = "Colour";
@@ -134,7 +119,7 @@ uniform float HueRestoration <
     ui_type = "slider";
     ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
     ui_units = "%";
-    ui_tooltip = "Stops colours from shifting to a different hue, including muted ones. 0% turns it off.";
+    ui_tooltip = "Stops colours from shifting hue, including muted ones. 0% turns it off.";
 > = 100.0;
 
 uniform float GamutRolloffStart <
@@ -142,7 +127,7 @@ uniform float GamutRolloffStart <
     ui_label = "Vivid Colour Softening";
     ui_type = "slider";
     ui_min = 0.60; ui_max = 0.95; ui_step = 0.01;
-    ui_tooltip = "How early very vivid colours get toned down to fit the screen. Lower softens more.";
+    ui_tooltip = "How early very vivid colours are pulled back to fit the screen. Lower softens more.";
 > = 0.80;
 
 uniform float ColorTemp <
@@ -151,31 +136,24 @@ uniform float ColorTemp <
     ui_type = "slider";
     ui_min = 2000.0; ui_max = 12000.0; ui_step = 50.0;
     ui_units = " K";
-    ui_tooltip = "Warms or cools the image. 6500 K is neutral. Lower is warmer, higher is cooler. Fully disabled while Auto White Balance is enabled.";
+    ui_tooltip = "Makes the image warmer or cooler. 6500 K is neutral; lower is warmer, higher is cooler. Disabled while Auto White Balance is on.";
 > = 6500.0;
 
 uniform bool AutoWhiteBalance <
     ui_category = "Colour";
     ui_label = "Auto White Balance";
-    ui_tooltip = "Automatically removes the colour tint from the scene's lighting. Disables the Colour Temperature slider while on. Tints far off the natural white-point locus, such as strong green or magenta grading, are intentionally left untouched.";
+    ui_tooltip = "Automatically estimates the colour of the scene's lighting and removes it. Turns off the Colour Temperature slider. Changes fade in smoothly, without flicker. Aggressiveness sets how strong the correction is.";
 > = false;
 
-uniform float AutoWhiteBalanceStrength <
+uniform float AWBAggressiveness <
     ui_category = "Colour";
-    ui_label = "Auto White Balance Strength";
+    ui_label = "Aggressiveness";
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
-    ui_units = "%";
-    ui_tooltip = "How strongly the auto white balance correction is applied. Only works when Auto White Balance is on.";
-> = 100.0;
+    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip = "How strongly Auto White Balance corrects colour. 0 keeps the original colour, tints included. 1 removes even strong colour casts. Only works when Auto White Balance is on.";
+> = 0.70;
 
 uniform float frametime < source = "frametime"; >;
-
-static const float BrightenSpeed = 0.60;
-static const float DarkenSpeed = 0.75;
-static const float MaxChangeRate = 3.0;
-static const float SceneChangeSensitivity = 0.35;
-static const float ClipGuard = 2.0;
 
 #define _FA_LOG_MIN (-12.47393)
 #define _FA_LOG_MAX (4.026069)
@@ -185,7 +163,6 @@ static const float ClipGuard = 2.0;
 #define _FA_EGREY_GAMMA22 (-2.786040)
 #define _FA_KNEE_MIN (0.40)
 #define _FA_KNEE_MAX (0.55)
-#define _FA_KNEE_TAU (0.6)
 #define _FA_KNEE_TAIL_MAX_EV (2.0)
 
 #define _FA_KNEE_E90_LO (-6.0)
@@ -193,33 +170,56 @@ static const float ClipGuard = 2.0;
 #define _FA_U_B (0.05126)
 #define _FA_LUT_SIZE (1024)
 #define _FA_LUT_DOMAIN (1.0)
-#define _FA_GAIN_LIMIT (2.0)
-#define _FA_AUTO_GAIN_LIMIT (3.0)
+#define _FA_GAIN_LIMIT (3.0)
 #define _FA_HIST_BINS (256)
-#define _FA_HIST_SHIFT (32)
 #define _FA_HIST_WEIGHT_SCALE (64.0)
 #define _FA_HIST_WEIGHT_FALLOFF (0.85)
-#define _FA_LAG_CAP (0.25)
-#define _FA_EXCURSION_DECAY (0.5)
+
+#define _FA_AE_TAU_HIST (0.30)
+#define _FA_AE_TAU_BRIGHT (0.40)
+#define _FA_AE_TAU_DARK (1.20)
+#define _FA_AE_DEADBAND (0.03)
+#define _FA_AE_RATE (3.0)
+#define _FA_AE_RATE_CUT (9.0)
+#define _FA_AE_CUT_DIST (0.22)
+#define _FA_AE_CUT_CONFIRM (0.12)
+#define _FA_AE_CUT_BOOST_TAU (0.55)
+#define _FA_AE_CUT_SNAP (0.80)
+#define _FA_AE_KNEE_TAU (0.60)
+#define _FA_AE_MIN_T (64)
+#define _FA_AE_EV_LIMIT (1.5)
+#define _FA_AE_CLIP_LO (0.012)
+#define _FA_AE_CLIP_HI (0.12)
+#define _FA_AE_KEY_DARK_BIAS (0.60)
+#define _FA_AE_KEY_DARK_LO (-9.0)
+#define _FA_AE_KEY_DARK_HI (-4.0)
+#define _FA_AE_KEY_BRIGHT_BIAS (0.35)
+#define _FA_AE_KEY_BRIGHT_LO (0.0)
+#define _FA_AE_KEY_BRIGHT_HI (3.0)
+#define _FA_AE_TOP_HEADROOM (0.75)
+#define _FA_AE_TOP_PULL (0.60)
+#define _FA_AE_TOP_TAU (0.50)
+#define _FA_AE_TOP_TAU_CUT (0.10)
+#define _FA_AE_DARK_GATE_LO (-11.5)
+#define _FA_AE_DARK_GATE_HI (-8.5)
+#define _FA_AE_P_MID (0.50)
+#define _FA_AE_P_HIGH (0.90)
+#define _FA_AE_P_TOP (0.995)
+#define _FA_CLIP_MAX (0.985)
 #define _FA_SHOULDER_MAX_CODE_SLOPE (2.0)
 #define _FA_SHOULDER_MIN_JOIN (0.10)
 #define _FA_SHOULDER_SLOPE_SAMPLES (256)
 #define _FA_SHOULDER_JOIN_SEARCH_STEPS (10)
 #define _FA_WB_CHROMA_MAX (0.20)
 #define _FA_WB_CHROMA_EXCESS (0.3)
-#define _FA_DEADBAND_EV (0.04)
-#define _FA_CUT_SNAP_EV (0.5 * MaxChangeRate)
 #define _FA_FULLRAMP_GUARD_MULT (3.0)
 #define _FA_FULLRAMP_MIN_REF (0.5)
 #define _FA_FULLRAMP_MIN_REF_CODE (4.0)
-#define _FA_SCENE_CUT_SECONDS (0.10)
-#define _FA_WHITE_THRESHOLD (0.98)
 #if BUFFER_COLOR_BIT_DEPTH == 8
 #define _FA_VALIDATION_CODES (256)
 #else
 #define _FA_VALIDATION_CODES (1024)
 #endif
-#define _FA_WARMUP_SECONDS (0.5)
 #define _FA_PI (3.14159265358979323846)
 #define _FA_TWO_PI (6.28318530717958647692)
 #define _FA_LN2 (0.6931471805599453)
@@ -237,31 +237,24 @@ static const float ClipGuard = 2.0;
 #define _FA_AWB_BRIGHT_MIN (0.50)
 #define _FA_AWB_CLIP_MAX (0.985)
 #define _FA_AWB_GAIN_LIMIT_LOG (0.3364722366212129)
-#define _FA_AWB_CONF_ENTER (0.35)
-#define _FA_AWB_CONF_EXIT (0.20)
+#define _FA_AWB_GAIN_LIMIT_HI (0.5306282510621704)
 #define _FA_AWB_CUT_CHROMA (0.06)
-#define _FA_AWB_TAU (1.2)
-#define _FA_AWB_MAX_RATE (0.20)
+#define _FA_AWB_CUR_TAU (1.0)
 #define _FA_AWB_CUT_TAU (0.45)
-#define _FA_AWB_CUT_RATE (0.35)
-#define _FA_AWB_UNCERTAIN_HOLD (1.5)
-#define _FA_AWB_RELAX_HOLD (6.0)
-#define _FA_AWB_RELAX_RATE (0.35)
-#define _FA_AWB_DEADBAND (0.015)
-#define _FA_AWB_TGT_STEP (0.08)
+#define _FA_AWB_MAX_RATE (0.18)
+#define _FA_AWB_CUT_RATE (0.45)
+#define _FA_AWB_TARGET_TAU (0.50)
+#define _FA_AWB_TARGET_RATE (0.30)
+#define _FA_AWB_CUT_BOOST_TAU (0.70)
+#define _FA_AWB_DEADBAND (0.004)
+#define _FA_AWB_CONF_TAU (0.35)
+#define _FA_AWB_HOLD_SECONDS (8.0)
+#define _FA_AWB_RELAX_RATE (0.03)
 #define _FA_AWB_AGREEMENT_SIGMA (0.15)
-#define _FA_AWB_TARGET_TAU (0.3)
-#define _FA_AWB_STRENGTH_TAU (0.25)
 #define _FA_AWB_E1_CAP (0.5)
 #define _FA_AWB_EDGE_MIN (0.02)
 #define _FA_AWB_PLAUS_CHROMA_LO (0.50)
 #define _FA_AWB_PLAUS_CHROMA_HI (1.10)
-#define _FA_AWB_CUT_SNAP (0.25)
-#define _FA_AWB_HOLD_RATE (0.10)
-#define _FA_AWB_CONF_TAU (0.4)
-#define _FA_AWB_CONF_DROP (0.05)
-#define _FA_AWB_CONF_DROP_TAU (0.18)
-#define _FA_AWB_CONF_RISE_RATE (1.5)
 #define _FA_AWB_SPREAD_MIN (0.01)
 #define _FA_AWB_E2_MIN (6.0)
 #define _FA_AWB_E2_FULL (48.0)
@@ -279,7 +272,7 @@ storage2D<uint> FA_HistStorage { Texture = FA_Hist; };
 
 texture2D FA_HistPrev
 {
-    Width = _FA_HIST_BINS + 1; Height = 1; Format = R32F;
+    Width = _FA_HIST_BINS; Height = 2; Format = R32F;
 };
 storage2D FA_HistPrevStorage { Texture = FA_HistPrev; };
 
@@ -339,19 +332,18 @@ sampler2D FA_BSampler
 storage2D FA_BStorage { Texture = FA_B; };
 
 groupshared uint  FA_HistSh[_FA_HIST_BINS];
-groupshared float FA_PrevSh[_FA_HIST_BINS];
-groupshared float FA_CurSh[_FA_HIST_BINS];
+groupshared float FA_SmSh[_FA_HIST_BINS];
+groupshared float FA_RefSh[_FA_HIST_BINS];
 groupshared uint  FA_T;
 groupshared float FA_LutSh[_FA_LUT_SIZE];
 groupshared float FA_LutNat[_FA_LUT_SIZE];
 groupshared int   FA_StateFail;
 groupshared float FA_StateGain;
 groupshared float FA_StateJoin;
-groupshared float FA_StateDist;
 
 groupshared uint FA_P1Bins[_FA_HIST_BINS];
 groupshared uint FA_P1Valid;
-groupshared uint FA_P1White;
+groupshared uint FA_P1Bright;
 groupshared uint FA_P1Samples;
 groupshared int  FA_UpdateHistRef;
 groupshared float4 FA_AwbRed[_FA_AWB_RED_SLOTS];
@@ -1024,6 +1016,7 @@ float3 FA_AwbNormLuma(float3 e)
 
 float FA_AwbPlausibility(float3 e)
 {
+    float agg = saturate(AWBAggressiveness);
     float X = dot(e, float3(0.4124564, 0.3575761, 0.1804375));
     float Y = max(dot(e, FA_LUMA), 1.0e-6);
     float Z = dot(e, float3(0.0193339, 0.1191920, 0.9503041));
@@ -1034,9 +1027,10 @@ float FA_AwbPlausibility(float3 e)
     denom = (abs(denom) < 1.0e-4) ? ((denom < 0.0) ? -1.0e-4 : 1.0e-4) : denom;
     float n = (x - 0.3320) / denom;
     float cct = 449.0 * n * n * n + 3525.0 * n * n + 6823.3 * n + 5520.33;
+    float cctFloor = lerp(0.35, 0.75, agg);
     float cctPlaus = (cct > 1667.0 && cct < 25000.0)
-                   ? (0.35 + 0.65 * smoothstep(2000.0, 3400.0, cct)
-                           * (1.0 - smoothstep(14000.0, 26000.0, cct)))
+                   ? (cctFloor + (1.0 - cctFloor) * smoothstep(2000.0, 3400.0, cct)
+                            * (1.0 - smoothstep(14000.0, 26000.0, cct)))
                    : 0.0;
     float duvPlaus = 0.0;
     if (cct > 1667.0 && cct < 25000.0)
@@ -1055,11 +1049,16 @@ float FA_AwbPlausibility(float3 e)
         else
             ly = 3.0817580 * lx * lx * lx - 5.87338670 * lx * lx + 3.75112997 * lx - 0.37001483;
         float duv = length(float2(x - lx, y - ly));
-        duvPlaus = 1.0 - smoothstep(0.008, 0.03, duv);
+        float duvLo = lerp(0.008, 0.026, agg);
+        float duvHi = lerp(0.03, 0.08, agg);
+        duvPlaus = 1.0 - smoothstep(duvLo, duvHi, duv);
     }
     float3 logE = log(max(e, 1.0e-6));
     float chroma = length(logE - dot(logE, FA_LUMA));
-    float chromaPlaus = 1.0 - 0.75 * smoothstep(_FA_AWB_PLAUS_CHROMA_LO, _FA_AWB_PLAUS_CHROMA_HI, chroma);
+    float chromaPenalty = 0.75 - 0.45 * agg;
+    float chromaLo = lerp(_FA_AWB_PLAUS_CHROMA_LO, 0.95, agg);
+    float chromaHi = lerp(_FA_AWB_PLAUS_CHROMA_HI, 1.90, agg);
+    float chromaPlaus = 1.0 - chromaPenalty * smoothstep(chromaLo, chromaHi, chroma);
     return saturate(cctPlaus * chromaPlaus * duvPlaus);
 }
 
@@ -1183,71 +1182,6 @@ bool FA_ValidateLut()
     return passed != 0;
 }
 
-void FA_HistPercentiles(float total, out float e50, out float e90, out float e99)
-{
-    const float binWidth = _FA_LOG_RANGE / (float)_FA_HIST_BINS;
-    const float t50 = 0.50 * total;
-    const float t90 = 0.90 * total;
-    const float t99 = 0.99 * total;
-    bool f50 = false, f90 = false, f99 = false;
-    e50 = _FA_LOG_MIN;
-    e90 = _FA_LOG_MIN;
-    e99 = _FA_LOG_MIN;
-
-    float cumulative = 0.0;
-    [loop]
-    for (int i = 0; i < _FA_HIST_BINS; ++i)
-    {
-        float previous = cumulative;
-        cumulative += (float)FA_HistSh[i];
-        if (!f50 && cumulative >= t50)
-        {
-            e50 = _FA_LOG_MIN + ((float)i + saturate((t50 - previous) / max((float)FA_HistSh[i], 1.0e-6))) * binWidth;
-            f50 = true;
-        }
-        if (!f90 && cumulative >= t90)
-        {
-            e90 = _FA_LOG_MIN + ((float)i + saturate((t90 - previous) / max((float)FA_HistSh[i], 1.0e-6))) * binWidth;
-            f90 = true;
-        }
-        if (!f99 && cumulative >= t99)
-        {
-            e99 = _FA_LOG_MIN + ((float)i + saturate((t99 - previous) / max((float)FA_HistSh[i], 1.0e-6))) * binWidth;
-            f99 = true;
-        }
-    }
-}
-
-void FA_HistDistance(out float d, out float drawRaw)
-{
-    float invT = 1.0 / (float)FA_T;
-
-    [loop]
-    for (int i = 0; i < _FA_HIST_BINS; ++i)
-        FA_CurSh[i] = (float)FA_HistSh[i] * invT;
-
-    drawRaw = 0.0;
-    [loop]
-    for (int i = 0; i < _FA_HIST_BINS; ++i)
-        drawRaw += abs(FA_CurSh[i] - FA_PrevSh[i]);
-    drawRaw *= 0.5;
-    d = drawRaw;
-
-    if (drawRaw > SceneChangeSensitivity)
-    {
-        [loop]
-        for (int s = -_FA_HIST_SHIFT; s <= _FA_HIST_SHIFT; ++s)
-        {
-            if (s == 0) continue;
-            float ds = 0.0;
-            [loop]
-            for (int i = 0; i < _FA_HIST_BINS; ++i)
-                ds += abs(FA_CurSh[i] - FA_PrevSh[clamp(i + s, 0, _FA_HIST_BINS - 1)]);
-            d = min(d, 0.5 * ds);
-        }
-    }
-}
-
 [numthreads(256, 1, 1)]
 void FA_StateCS(uint3 id : SV_DispatchThreadID, uint3 tid : SV_GroupThreadID)
 {
@@ -1259,11 +1193,10 @@ void FA_StateCS(uint3 id : SV_DispatchThreadID, uint3 tid : SV_GroupThreadID)
         {
             tex2Dstore(FA_HistStorage, int2((int)lane, 0), 0u);
             tex2Dstore(FA_HistPrevStorage, int2((int)lane, 0), float4(0.0, 0.0, 0.0, 0.0));
+            tex2Dstore(FA_HistPrevStorage, int2((int)lane, 1), float4(0.0, 0.0, 0.0, 0.0));
         }
         if (lane < 3)
             tex2Dstore(FA_HistStorage, int2(_FA_HIST_BINS + (int)lane, 0), 0u);
-        if (lane == 0)
-            tex2Dstore(FA_HistPrevStorage, int2(_FA_HIST_BINS, 0), float4(0.0, 0.0, 0.0, 0.0));
         if (lane < 2)
             tex2Dstore(FA_StateStorage, int2((int)lane, 0), float4(0.0, 0.0, 0.0, 0.0));
         if (lane == 2)
@@ -1274,15 +1207,17 @@ void FA_StateCS(uint3 id : SV_DispatchThreadID, uint3 tid : SV_GroupThreadID)
     if (lane < _FA_HIST_BINS)
     {
         FA_HistSh[lane] = tex2Dfetch(FA_HistStorage, int2((int)lane, 0)).x;
-        FA_PrevSh[lane] = tex2Dfetch(FA_HistPrevStorage, int2((int)lane, 0)).r;
-        if (!FA_Finite1(FA_PrevSh[lane])) FA_PrevSh[lane] = 0.0;
+        FA_SmSh[lane] = tex2Dfetch(FA_HistPrevStorage, int2((int)lane, 0)).r;
+        FA_RefSh[lane] = tex2Dfetch(FA_HistPrevStorage, int2((int)lane, 1)).r;
+        if (!FA_Finite1(FA_SmSh[lane]) || FA_SmSh[lane] < 0.0) FA_SmSh[lane] = 0.0;
+        if (!FA_Finite1(FA_RefSh[lane]) || FA_RefSh[lane] < 0.0) FA_RefSh[lane] = 0.0;
     }
-    uint histClip = 0u;
+    uint histBright = 0u;
     uint histSamples = 0u;
     if (lane == 0)
     {
         FA_T = tex2Dfetch(FA_HistStorage, int2(_FA_HIST_BINS, 0)).x;
-        histClip = tex2Dfetch(FA_HistStorage, int2(_FA_HIST_BINS + 1, 0)).x;
+        histBright = tex2Dfetch(FA_HistStorage, int2(_FA_HIST_BINS + 1, 0)).x;
         histSamples = tex2Dfetch(FA_HistStorage, int2(_FA_HIST_BINS + 2, 0)).x;
     }
     barrier();
@@ -1292,187 +1227,204 @@ void FA_StateCS(uint3 id : SV_DispatchThreadID, uint3 tid : SV_GroupThreadID)
     if (lane < 3)
         tex2Dstore(FA_HistStorage, int2(_FA_HIST_BINS + (int)lane, 0), 0u);
 
-    float excursion = 0.0;
+    float totalRaw = frametime / 1000.0;
+    bool stalled = totalRaw > 0.5;
+    float total = clamp(totalRaw, 0.001, 0.5);
+    bool haveFrame = (FA_T >= (uint)_FA_AE_MIN_T) && !stalled;
+    float invT = 1.0 / (float)FA_T;
+    float histBlend = 1.0 - exp(-total / _FA_AE_TAU_HIST);
+
+    if (lane < _FA_HIST_BINS && haveFrame)
+    {
+        float fresh = (float)FA_HistSh[lane] * invT;
+        FA_SmSh[lane] = lerp(FA_SmSh[lane], fresh, histBlend);
+    }
+    barrier();
+
     if (lane == 0)
     {
         FA_StateFail = 0;
-        FA_UpdateHistRef = 1;
+        FA_UpdateHistRef = 0;
 
-        excursion = tex2Dfetch(FA_HistPrevStorage, int2(_FA_HIST_BINS, 0)).r;
-        if (!FA_Finite1(excursion)) excursion = 0.0;
+        float histSum = 0.0;
+        [loop]
+        for (int i = 0; i < _FA_HIST_BINS; ++i)
+            histSum += FA_SmSh[i];
+        if (!FA_Finite1(histSum) || histSum < 0.0) histSum = 0.0;
 
-        float e50 = _FA_LOG_MIN;
-        float e90 = _FA_LOG_MIN;
-        float e99 = _FA_LOG_MIN;
+        float pMid = _FA_LOG_MAX;
+        float pHigh = _FA_LOG_MAX;
+        float pTop = _FA_LOG_MAX;
+        if (histSum > 1.0e-4)
+        {
+            const float binWidth = _FA_LOG_RANGE / (float)_FA_HIST_BINS;
+            const float norm = 1.0 / histSum;
+            float cumulative = 0.0;
+            bool fMid = false, fHigh = false, fTop = false;
+            [loop]
+            for (int i = 0; i < _FA_HIST_BINS; ++i)
+            {
+                float h = FA_SmSh[i] * norm;
+                if (h <= 0.0) continue;
+                float previous = cumulative;
+                cumulative += h;
+                if (!fMid && cumulative >= _FA_AE_P_MID)
+                {
+                    pMid = _FA_LOG_MIN + ((float)i + saturate((_FA_AE_P_MID - previous) / max(h, 1.0e-8))) * binWidth;
+                    fMid = true;
+                }
+                if (!fHigh && cumulative >= _FA_AE_P_HIGH)
+                {
+                    pHigh = _FA_LOG_MIN + ((float)i + saturate((_FA_AE_P_HIGH - previous) / max(h, 1.0e-8))) * binWidth;
+                    fHigh = true;
+                }
+                if (!fTop && cumulative >= _FA_AE_P_TOP)
+                {
+                    pTop = _FA_LOG_MIN + ((float)i + saturate((_FA_AE_P_TOP - previous) / max(h, 1.0e-8))) * binWidth;
+                    fTop = true;
+                }
+            }
+            if (!fMid) { pMid = _FA_LOG_MAX; pHigh = _FA_LOG_MAX; }
+            else if (!fHigh) { pHigh = pMid; }
+            if (!fTop) pTop = _FA_LOG_MAX;
+        }
+
+        float refDist = 0.0;
         if (FA_T > 0u)
-            FA_HistPercentiles((float)FA_T, e50, e90, e99);
+        {
+            [loop]
+            for (int i = 0; i < _FA_HIST_BINS; ++i)
+            {
+                float fresh = (float)FA_HistSh[i] * invT;
+                refDist += abs(fresh - FA_RefSh[i]);
+            }
+        }
+        float D = 0.5 * refDist;
+        if (!FA_Finite1(D)) D = 0.0;
 
         float4 old0 = tex2Dfetch(FA_StateStorage, int2(0, 0));
         float4 old1 = tex2Dfetch(FA_StateStorage, int2(1, 0));
-        float4 old2 = tex2Dfetch(FA_StateStorage, int2(2, 0));
-        float frozenPrev = old2.x;
         if (!FA_Finite1(old0.x) || !FA_Finite1(old0.y) || !FA_Finite1(old0.z) || !FA_Finite1(old0.w) ||
-            !FA_Finite1(old1.x) || !FA_Finite1(old1.y) || !FA_Finite1(old1.z) || !FA_Finite1(old1.w) ||
-            !FA_Finite1(frozenPrev))
+            !FA_Finite1(old1.x) || !FA_Finite1(old1.y) || !FA_Finite1(old1.z) || !FA_Finite1(old1.w))
         {
-            old0 = float4(0.0, 0.0, 0.50, 0.0);
-            old1 = float4(0.0, 0.0, 0.0, 0.0);
-            old2 = float4(0.0, -1.0, -1.0, -1.0);
-            frozenPrev = 0.0;
+            old0 = float4(0.0, 0.50, 0.0, 0.0);
+            old1 = float4(0.0, 0.0, 0.0, _FA_LOG_MAX);
         }
         float x = old0.x;
-        float v = old0.y;
-        float knee = old0.z;
-        float cutCount = old0.w;
-        float storedLambda = old1.x;
-        float initialised = old1.y;
-        float appliedAutoEV = clamp(old1.z, -_FA_AUTO_GAIN_LIMIT, _FA_AUTO_GAIN_LIMIT);
-        float warmup = old1.w;
-        if (initialised < 0.5) appliedAutoEV = 0.0;
+        float knee = clamp(old0.y, _FA_KNEE_MIN, _FA_KNEE_MAX);
+        float cutTimer = old0.z;
+        float cutBoost = old0.w;
+        bool initialised = old1.x > 0.5;
 
-        float darkGate = (FA_T >= 64u) ? saturate((e50 + 9.0) / 3.0) * saturate((float)FA_T / max((float)histSamples, 1.0)) : 0.0;
-        bool gateOpen = darkGate > 0.0;
-        bool adapt = !FreezeExposure && gateOpen;
-        bool unfroze = (frozenPrev > 0.5) && !FreezeExposure;
-        bool didResync = false;
-
-        float eHi = e90 + clamp(e99 - e90, 0.0, _FA_KNEE_TAIL_MAX_EV);
-        float kneeRaw = AutoHighlightKnee
-            ? lerp(_FA_KNEE_MIN, _FA_KNEE_MAX, saturate((eHi - _FA_KNEE_E90_LO) / (_FA_KNEE_E90_HI - _FA_KNEE_E90_LO)))
-            : HighlightKnee;
-
-        bool coldStart = (FA_T > 0u && initialised < 0.5);
-
-        if (coldStart)
+        bool cutEvent = false;
+        if (haveFrame)
         {
-            x = e50;
-            v = 0.0;
-            knee = kneeRaw;
-            warmup = 0.0;
-            initialised = gateOpen ? 1.0 : 2.0;
-        }
-        else if (adapt && (initialised > 1.5 || unfroze))
-        {
-            x = e50;
-            v = 0.0;
-            cutCount = 0.0;
-            initialised = 1.0;
-            didResync = true;
-        }
-
-        if (AutoExposureStrength <= 0.0 || !gateOpen)
-            storedLambda = 0.0;
-
-        float D = 0.0;
-        float drawRaw = 0.0;
-        if (FA_T > 0u)
-            FA_HistDistance(D, drawRaw);
-        FA_StateDist = D;
-        if (D > SceneChangeSensitivity) FA_UpdateHistRef = 0;
-        if (didResync) FA_UpdateHistRef = 1;
-        if (coldStart) FA_UpdateHistRef = 1;
-
-        float totalRaw = frametime / 1000.0;
-        bool stalled = totalRaw > 0.5;
-        float total = clamp(totalRaw, 0.001, 0.5);
-        int steps = (int)ceil(total / 0.0333);
-        float dt = total / (float)steps;
-
-        excursion = max(drawRaw, excursion * exp(-total / _FA_EXCURSION_DECAY));
-
-        float cutUrgency = smoothstep(SceneChangeSensitivity, 2.0 * SceneChangeSensitivity, D);
-        float adaptSpeed = 1.0 + 2.0 * cutUrgency;
-        float rateCap = MaxChangeRate * adaptSpeed;
-        float brightenTau = BrightenSpeed / adaptSpeed;
-        float darkenTau = DarkenSpeed / adaptSpeed;
-        float kneeTau = _FA_KNEE_TAU / adaptSpeed;
-        float snapCap = _FA_CUT_SNAP_EV * (1.0 + cutUrgency);
-
-        if (adapt && !stalled)
-        {
-            float whiteFraction = (histSamples > 0u) ? ((float)histClip / (float)histSamples) : 0.0;
-            float f = 1.0 - smoothstep(ClipGuard * 0.01, 5.0 * ClipGuard * 0.01, whiteFraction);
-            float baseLambda = (AutoExposureStrength / 100.0) * f * darkGate;
-
-            for (int st = 0; st < steps; ++st)
+            cutTimer = (D > _FA_AE_CUT_DIST) ? cutTimer + total : 0.0;
+            if (cutTimer >= _FA_AE_CUT_CONFIRM)
             {
-                float target = e50;
-                if (abs(target - x) < _FA_DEADBAND_EV) target = x;
-
-                float tau = (target > x) ? darkenTau : brightenTau;
-                float omega = 1.0 / max(tau, 2.0 * dt);
-                float acceleration = omega * omega * (target - x) - 2.0 * omega * v;
-                v = clamp(v + acceleration * dt, -rateCap, rateCap);
-                x += v * dt;
-
-                if (D > SceneChangeSensitivity)
-                    cutCount += dt;
-                else
-                    cutCount = 0.0;
-
-                knee += (1.0 - exp(-dt / kneeTau)) * (kneeRaw - knee);
-
-                warmup = min(warmup + dt, _FA_WARMUP_SECONDS);
-                storedLambda = baseLambda * saturate(warmup / _FA_WARMUP_SECONDS);
-            }
-            if (cutCount >= _FA_SCENE_CUT_SECONDS)
-            {
-                x += clamp(e50 - x, -snapCap, snapCap);
-                v = 0.0;
-                cutCount = 0.0;
+                cutEvent = true;
+                cutTimer = 0.0;
+                cutBoost = 1.0;
                 FA_UpdateHistRef = 1;
             }
-            initialised = 1.0;
-        }
-        else
-        {
-            if (!stalled)
-                cutCount = 0.0;
-            initialised = (initialised < 0.5) ? 0.0 : (gateOpen ? 1.0 : 2.0);
+            else
+            {
+                cutBoost *= exp(-total / _FA_AE_CUT_BOOST_TAU);
+                FA_UpdateHistRef = (D <= _FA_AE_CUT_DIST) ? 1 : 0;
+            }
         }
 
+        float pTopSm = clamp(old1.w, _FA_LOG_MIN, _FA_LOG_MAX);
+        if (haveFrame && !initialised)
+        {
+            pTopSm = pTop;
+        }
+        else if (haveFrame)
+        {
+            float topTau = cutEvent ? _FA_AE_TOP_TAU_CUT : _FA_AE_TOP_TAU;
+            pTopSm += (pTop - pTopSm) * (1.0 - exp(-total / topTau));
+        }
+
+        float brightFraction = (histSamples > 0u) ? saturate((float)histBright / (float)histSamples) : 0.0;
+        float clipF = 1.0 - smoothstep(_FA_AE_CLIP_LO, _FA_AE_CLIP_HI, brightFraction);
         float eGrey = (OutputEncoding == 0) ? _FA_EGREY_SRGB : _FA_EGREY_GAMMA22;
-        float xEff = x;
-        float lagGate = 0.5 * SceneChangeSensitivity;
-        if (excursion < lagGate)
-        {
-            float lagCap = _FA_LAG_CAP * (1.0 - excursion / lagGate);
-            xEff = clamp(x, e50 - lagCap, e50 + lagCap);
-        }
-        float targetAutoEV = clamp(storedLambda * (eGrey - xEff), -_FA_AUTO_GAIN_LIMIT, _FA_AUTO_GAIN_LIMIT);
+        float darkGate = smoothstep(_FA_AE_DARK_GATE_LO, _FA_AE_DARK_GATE_HI, pMid);
 
-        float maxStepEV = rateCap * dt;
-        if (!stalled && (AutoExposureStrength <= 0.0 || !FreezeExposure))
+        float keyBias = -_FA_AE_KEY_DARK_BIAS * (1.0 - smoothstep(_FA_AE_KEY_DARK_LO, _FA_AE_KEY_DARK_HI, pMid))
+                      - _FA_AE_KEY_BRIGHT_BIAS * smoothstep(_FA_AE_KEY_BRIGHT_LO, _FA_AE_KEY_BRIGHT_HI, pMid);
+        float targetEV = eGrey - pMid + keyBias;
+        if (targetEV < 0.0) targetEV *= clipF;
+        float predictedTop = pTopSm + targetEV;
+        targetEV -= _FA_AE_TOP_PULL * max(predictedTop - (_FA_LOG_MAX - _FA_AE_TOP_HEADROOM), 0.0);
+        if (targetEV > 0.0) targetEV *= darkGate;
+        targetEV = clamp(targetEV, -_FA_AE_EV_LIMIT, _FA_AE_EV_LIMIT);
+        if (!FA_Finite1(targetEV)) targetEV = 0.0;
+
+        float eHi = pHigh + clamp(pTopSm - pHigh, 0.0, _FA_KNEE_TAIL_MAX_EV);
+        float kneeRaw = lerp(_FA_KNEE_MIN, _FA_KNEE_MAX, saturate((eHi - _FA_KNEE_E90_LO) / (_FA_KNEE_E90_HI - _FA_KNEE_E90_LO)));
+
+        if (haveFrame && !initialised)
         {
-            for (int st2 = 0; st2 < steps; ++st2)
-                appliedAutoEV += clamp(targetAutoEV - appliedAutoEV, -maxStepEV, maxStepEV);
+            x = targetEV;
+            knee = kneeRaw;
+            initialised = true;
+        }
+        else if (haveFrame)
+        {
+            if (cutEvent)
+            {
+                float snapCap = _FA_AE_RATE_CUT * total;
+                x += clamp((targetEV - x) * _FA_AE_CUT_SNAP, -snapCap, snapCap);
+            }
+
+            float rateCap = lerp(_FA_AE_RATE, _FA_AE_RATE_CUT, saturate(cutBoost));
+            int steps = (int)ceil(total / 0.0333);
+            float dt = total / (float)steps;
+            [loop]
+            for (int st = 0; st < steps; ++st)
+            {
+                float err = targetEV - x;
+                if (abs(err) > _FA_AE_DEADBAND)
+                {
+                    float tau = (targetEV < x) ? _FA_AE_TAU_BRIGHT : _FA_AE_TAU_DARK;
+                    float xPrev = x;
+                    x += err * (1.0 - exp(-dt / tau));
+                    float maxStep = rateCap * dt;
+                    x = clamp(x, xPrev - maxStep, xPrev + maxStep);
+                }
+            }
+            if (AutoHighlightKnee)
+                knee += (kneeRaw - knee) * (1.0 - exp(-total / _FA_AE_KNEE_TAU));
         }
 
-        float gainEV = clamp(appliedAutoEV, -_FA_AUTO_GAIN_LIMIT, _FA_AUTO_GAIN_LIMIT)
-                     + clamp(ExposureOffset, -_FA_GAIN_LIMIT, _FA_GAIN_LIMIT);
+        if (!FA_Finite1(x)) x = targetEV;
+
+        tex2Dstore(FA_StateStorage, int2(0, 0), float4(x, knee, cutTimer, cutBoost));
+        tex2Dstore(FA_StateStorage, int2(1, 0), float4(initialised ? 1.0 : 0.0, pMid, clipF, pTopSm));
+        tex2Dstore(FA_StateStorage, int2(2, 0), float4(D, saturate(cutBoost), 0.0, 0.0));
+
+        float gainEV = clamp(x, -_FA_AE_EV_LIMIT, _FA_AE_EV_LIMIT)
+                     + clamp(BrightnessOffset, -_FA_GAIN_LIMIT, _FA_GAIN_LIMIT);
         gainEV = min(gainEV, _FA_LOG_MAX);
 
         float buildKnee = AutoHighlightKnee ? clamp(knee, _FA_KNEE_MIN, _FA_KNEE_MAX) : HighlightKnee;
 
-        tex2Dstore(FA_StateStorage, int2(0, 0), float4(x, v, knee, cutCount));
-        tex2Dstore(FA_StateStorage, int2(1, 0), float4(storedLambda, initialised, appliedAutoEV, warmup));
+        FA_StateGain = exp2(gainEV);
+        FA_StateJoin = FA_ChooseKneeJoin(FA_StateGain, buildKnee);
 
         float3 wbBaseGain = FA_ColorTempGain();
         if (AutoWhiteBalance) wbBaseGain = float3(1.0, 1.0, 1.0);
         tex2Dstore(FA_WBStorage, int2(0, 0), float4(wbBaseGain, 0.0));
-
-        FA_StateGain = exp2(gainEV);
-        FA_StateJoin = FA_ChooseKneeJoin(FA_StateGain, buildKnee);
     }
     barrier();
 
-    if (lane < _FA_HIST_BINS && FA_UpdateHistRef != 0)
+    if (lane < _FA_HIST_BINS)
+        tex2Dstore(FA_HistPrevStorage, int2((int)lane, 0), float4(FA_SmSh[lane], 0.0, 0.0, 0.0));
+    if (lane < _FA_HIST_BINS && FA_UpdateHistRef != 0 && FA_T > 0u)
     {
-        float norm = (FA_T != 0u) ? (float)FA_HistSh[lane] / (float)FA_T : 0.0;
-        tex2Dstore(FA_HistPrevStorage, int2((int)lane, 0), float4(norm, 0.0, 0.0, 0.0));
+        float fresh = (float)FA_HistSh[lane] * invT;
+        tex2Dstore(FA_HistPrevStorage, int2((int)lane, 1), float4(fresh, 0.0, 0.0, 0.0));
     }
-    if (lane == 0)
-        tex2Dstore(FA_HistPrevStorage, int2(_FA_HIST_BINS, 0), float4(excursion, 0.0, 0.0, 0.0));
 
     for (uint i = lane; i < _FA_LUT_SIZE; i += 256)
     {
@@ -1540,10 +1492,6 @@ void FA_StateCS(uint3 id : SV_DispatchThreadID, uint3 tid : SV_GroupThreadID)
 
     for (uint i = lane; i < _FA_LUT_SIZE; i += 256)
         tex2Dstore(FA_LUTStorage, int2((int)i, 0), float4(FA_LutSh[i], 0.0, 0.0, 0.0));
-
-    if (lane == 0)
-        tex2Dstore(FA_StateStorage, int2(2, 0),
-                   float4(FreezeExposure ? 1.0 : 0.0, FA_StateDist, 0.0, 0.0));
 }
 
 [numthreads(16, 16, 1)]
@@ -1554,11 +1502,11 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
     const uint lane = tid.y * 16 + tid.x;
     const bool doAwb = AutoWhiteBalance;
 
-    float e50Prev = tex2Dfetch(FA_StateStorage, int2(0, 0)).x;
-    float initPrev = tex2Dfetch(FA_StateStorage, int2(1, 0)).y;
-    if (!FA_Finite1(e50Prev)) e50Prev = 0.0;
+    float sceneEVPrev = tex2Dfetch(FA_StateStorage, int2(1, 0)).y;
+    float initPrev = tex2Dfetch(FA_StateStorage, int2(1, 0)).x;
+    if (!FA_Finite1(sceneEVPrev)) sceneEVPrev = 0.0;
     float sceneLuma = (initPrev > 0.5)
-                    ? exp2(clamp(e50Prev, _FA_LOG_MIN, _FA_LOG_MAX))
+                    ? exp2(clamp(sceneEVPrev, _FA_LOG_MIN, _FA_LOG_MAX))
                     : 0.05;
     float awbBrightMin = lerp(0.08, _FA_AWB_BRIGHT_MIN,
                               smoothstep(0.08, _FA_AWB_BRIGHT_MIN, sceneLuma * 4.0));
@@ -1571,7 +1519,7 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
 
     uint localIndex = lane;
     FA_P1Bins[localIndex] = 0u;
-    if (localIndex == 0) { FA_P1Valid = 0u; FA_P1White = 0u; FA_P1Samples = 0u; }
+    if (localIndex == 0) { FA_P1Valid = 0u; FA_P1Bright = 0u; FA_P1Samples = 0u; }
     barrier();
 
     const float minLin = exp2(_FA_LOG_MIN);
@@ -1645,7 +1593,7 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
                     int bin = clamp((int)floor((log2(max(Y, minLin)) - _FA_LOG_MIN) * ((float)_FA_HIST_BINS / _FA_LOG_RANGE)), 0, _FA_HIST_BINS - 1);
                     atomicAdd(FA_P1Bins[bin], sampleWeight);
                     atomicAdd(FA_P1Valid, sampleWeight);
-                    if (cMin >= _FA_WHITE_THRESHOLD) atomicAdd(FA_P1White, sampleWeight);
+                    if (cMax >= _FA_CLIP_MAX) atomicAdd(FA_P1Bright, sampleWeight);
                 }
 
                 if (doAwb)
@@ -1777,7 +1725,7 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
     if (localIndex == 0)
     {
         if (FA_P1Valid != 0u) atomicAdd(FA_HistStorage, int2(_FA_HIST_BINS, 0), FA_P1Valid);
-        if (FA_P1White != 0u) atomicAdd(FA_HistStorage, int2(_FA_HIST_BINS + 1, 0), FA_P1White);
+        if (FA_P1Bright != 0u) atomicAdd(FA_HistStorage, int2(_FA_HIST_BINS + 1, 0), FA_P1Bright);
         if (FA_P1Samples != 0u) atomicAdd(FA_HistStorage, int2(_FA_HIST_BINS + 2, 0), FA_P1Samples);
     }
 
@@ -1987,6 +1935,7 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
 
     if (lane == 0)
     {
+        float aAgg = saturate(AWBAggressiveness);
         float Nw = A0.x;
         float sampledWeight = A4.w;
         float validFraction = Nw / max(sampledWeight, 1.0e-6);
@@ -2034,17 +1983,21 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
         float meanRnPrev = s1.z;
         float meanBnPrev = s1.w;
         float3 cur = s0.xyz;
-        float smoothedConf = s0.w;
-        float uncertain = s1.x;
+        float confSm = s0.w;
+        float holdTimer = s1.x;
         float3 tgt = s2.xyz;
-        float strengthSm = s3.z;
+        float recentCutPrev = s3.x;
 
         float3 e1 = FA_AwbMu;
+        float castPresence = smoothstep(0.015, 0.045, meanChroma)
+                           * smoothstep(0.35, 0.80, chromaRatio);
+        float aggFloor = aAgg * aAgg * max(uniformCast, castPresence) * countTerm;
         float conf1 = 0.0;
         if (max(A0.y, max(A0.z, A0.w)) > 0.0)
         {
             conf1 = FA_AwbPlausibility(e1) * countTerm
                   * exposureTerm * lerp(0.15, 1.0, max(diversityTerm, uniformCast));
+            conf1 = max(conf1, aggFloor * exposureTerm);
         }
 
         float3 e2 = FA_AwbNormLuma(A1.xyz / max(A1.w, 1.0e-4));
@@ -2053,6 +2006,8 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
                     * smoothstep(_FA_AWB_E2_MIN, _FA_AWB_E2_FULL, A1.w);
         float flashRatio = meanY / max(meanYPrev, 0.02);
         conf2 *= 1.0 - 0.85 * smoothstep(2.0, 6.0, flashRatio);
+        conf2 = max(conf2, aggFloor * smoothstep(0.006, 0.04, A1.w / max(Nw, 1.0e-6))
+                              * smoothstep(_FA_AWB_E2_MIN, _FA_AWB_E2_FULL, A1.w));
 
         float3 e3raw = A2.xyz / max(A2.w, 1.0e-4);
         float meanEdge = A3.x / max(A2.w, 1.0e-4);
@@ -2066,6 +2021,7 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
                     * (1.0 - smoothstep(0.8, 1.6, meanEdge))
                     * exposureTerm
                     * smoothstep(0.15, 0.45, consistency);
+        conf3 = max(conf3, aggFloor * smoothstep(_FA_AWB_E3_MIN, _FA_AWB_E3_FULL, A2.w) * exposureTerm);
 
         float3 fused = float3(0.0, 0.0, 0.0);
         float fusedConf = 0.0;
@@ -2078,7 +2034,7 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
             float3 c2 = FA_AwbCorrectionLog(e2, d65);
             float3 c3 = FA_AwbCorrectionLog(e3, d65);
             fused = (conf1 * c1 + conf2 * c2 + conf3 * c3) / totalBase;
-            fused = clamp(fused, -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
+            fused = clamp(fused, -_FA_AWB_GAIN_LIMIT_HI, _FA_AWB_GAIN_LIMIT_HI);
 
             float sigma2 = _FA_AWB_AGREEMENT_SIGMA * _FA_AWB_AGREEMENT_SIGMA;
             float devCap = 4.0 * sigma2;
@@ -2101,6 +2057,7 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
             fusedConf = saturate(totalBase * 0.8) * agreement * plausFused * flatGate
                       * dominancePenalty * bimodalPenalty;
             fusedConf *= lerp(_FA_AWB_SOLO_DISCOUNT, 1.0, saturate((nv - 1.0) / 2.0));
+            fusedConf = max(fusedConf, aggFloor * agreement * flatGate);
         }
 
         if (!FA_Finite1(fused.x) || !FA_Finite1(fused.y) || !FA_Finite1(fused.z) ||
@@ -2116,9 +2073,13 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
         int steps = (int)ceil(total / 0.0333);
         float sdt = total / (float)steps;
 
+        float gainLim = lerp(_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_HI, aAgg * aAgg);
+        float3 est = clamp(fused * aAgg, -gainLim, gainLim);
+        bool evidence = haveScene && (fusedConf > 0.10);
+
         if (!stalled)
         {
-            float histD = tex2Dfetch(FA_StateStorage, int2(2, 0)).y;
+            float histD = tex2Dfetch(FA_StateStorage, int2(2, 0)).x;
             if (!FA_Finite1(histD) || histD < 0.0 || histD > 4.0) histD = 0.0;
             bool hadTarget = s2.w > 0.5;
             bool prevScene = s3.w > 0.5;
@@ -2139,97 +2100,73 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
                 }
             }
 
-            float recentCut = sceneCut ? 1.0 : s3.x * exp(-total / 0.5);
-            bool wasConfident = s3.y > 0.5;
+            float recentCut = sceneCut ? 1.0 : recentCutPrev * exp(-total / _FA_AWB_CUT_BOOST_TAU);
 
-            float prevSm = smoothedConf;
-            float confTau = _FA_AWB_CONF_TAU;
-            if (!sceneCut && wasConfident && fusedConf < _FA_AWB_CONF_DROP)
-                confTau = _FA_AWB_CONF_DROP_TAU;
-            smoothedConf = lerp(smoothedConf, fusedConf, 1.0 - exp(-total / confTau));
-            if (sceneCut)
-                smoothedConf = max(smoothedConf, fusedConf);
-            else if (smoothedConf > prevSm)
-                smoothedConf = min(smoothedConf, prevSm + _FA_AWB_CONF_RISE_RATE * total);
+            confSm += (fusedConf - confSm) * (1.0 - exp(-total / _FA_AWB_CONF_TAU));
+            confSm = saturate(confSm);
+            if (sceneCut && fusedConf > confSm)
+                confSm = fusedConf;
 
-            float confGate = wasConfident ? _FA_AWB_CONF_EXIT : _FA_AWB_CONF_ENTER;
-            bool confident = haveScene && (fusedConf > 0.0) && (smoothedConf >= confGate);
-
-            if (confident)
+            if (evidence)
             {
-                float3 err = fused - tgt;
-                float maxErr = max(abs(err.r), max(abs(err.g), abs(err.b)));
-                if (maxErr >= _FA_AWB_DEADBAND)
+                holdTimer = 0.0;
+                float3 err = est - tgt;
+                float errMax = max(abs(err.r), max(abs(err.g), abs(err.b)));
+                if (errMax > _FA_AWB_DEADBAND)
                 {
-                    float3 tgtStep = (fused - tgt)
-                                   * ((1.0 - exp(-total / _FA_AWB_TARGET_TAU)) * agreement);
-                    float tgtCap = _FA_AWB_TGT_STEP * (1.0 + 2.0 * recentCut) * (total * 30.0);
-                    tgt += clamp(tgtStep, -tgtCap, tgtCap);
+                    float trust = saturate(agreement) * saturate(confSm);
+                    float k = (1.0 - exp(-total / _FA_AWB_TARGET_TAU)) * trust;
+                    float tgtCap = _FA_AWB_TARGET_RATE * total * (1.0 + 3.0 * recentCut);
+                    tgt += clamp(err * k, -tgtCap, tgtCap);
                 }
-                uncertain = 0.0;
             }
             else
             {
-                uncertain = min(uncertain + total, 3600.0);
-                if (sceneCut)
-                    uncertain = max(uncertain, _FA_AWB_UNCERTAIN_HOLD + 1.0e-3);
+                holdTimer = min(holdTimer + total, 1.0e6);
+                if (holdTimer > _FA_AWB_HOLD_SECONDS)
+                    tgt *= exp(-total * _FA_AWB_RELAX_RATE);
             }
 
             tgt -= dot(tgt, FA_LUMA);
-            tgt = clamp(tgt, -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
+            tgt = clamp(tgt, -gainLim, gainLim);
             tgt -= dot(tgt, FA_LUMA);
-            tgt = clamp(tgt, -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
+            tgt = clamp(tgt, -gainLim, gainLim);
 
-            float cutBoost = recentCut;
-            float tau = lerp(_FA_AWB_TAU, _FA_AWB_CUT_TAU, cutBoost);
-            float cap = lerp(_FA_AWB_MAX_RATE, _FA_AWB_CUT_RATE, cutBoost);
-            if (s2.w < 0.5) cur = float3(0.0, 0.0, 0.0);
-
-            if (sceneCut && confident)
-                cur += clamp(fused - cur, -_FA_AWB_CUT_SNAP, _FA_AWB_CUT_SNAP);
-
-            bool decayOn = uncertain > _FA_AWB_UNCERTAIN_HOLD;
-            float holdBlend = saturate(max(max(recentCut,
-                                               smoothstep(SceneChangeSensitivity * 0.8,
-                                                          SceneChangeSensitivity * 1.2, histD)),
-                                           saturate((uncertain - _FA_AWB_RELAX_HOLD) * 1.0)));
-            float decayRate = lerp(_FA_AWB_HOLD_RATE, _FA_AWB_RELAX_RATE, holdBlend);
+            float tau = lerp(_FA_AWB_CUR_TAU, _FA_AWB_CUT_TAU, recentCut);
+            float rateCap = lerp(_FA_AWB_MAX_RATE, _FA_AWB_CUT_RATE, recentCut);
             [loop]
             for (int st = 0; st < steps; ++st)
             {
-                if (decayOn)
-                    tgt *= exp(-sdt * decayRate);
                 float3 delta = tgt - cur;
-                float maxStep = cap * sdt;
-                cur += clamp(delta * (sdt / max(tau, sdt)), -maxStep, maxStep);
+                float stepCap = rateCap * sdt;
+                cur += clamp(delta * (sdt / max(tau, sdt)), -stepCap, stepCap);
                 cur -= dot(cur, FA_LUMA);
             }
-            cur = clamp(cur, -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
+            cur = clamp(cur, -gainLim, gainLim);
             cur -= dot(cur, FA_LUMA);
-            cur = clamp(cur, -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
+            cur = clamp(cur, -gainLim, gainLim);
 
             if (!FA_Finite1(cur.x) || !FA_Finite1(cur.y) || !FA_Finite1(cur.z))
                 cur = float3(0.0, 0.0, 0.0);
+            if (!FA_Finite1(confSm)) confSm = 0.0;
+            if (!FA_Finite1(holdTimer) || holdTimer < 0.0) holdTimer = _FA_AWB_HOLD_SECONDS;
+            if (!FA_Finite1(tgt.x) || !FA_Finite1(tgt.y) || !FA_Finite1(tgt.z))
+                tgt = cur;
 
-            float strengthTarget = AutoWhiteBalanceStrength / 100.0;
-            strengthSm += (strengthTarget - strengthSm) * (1.0 - exp(-total / _FA_AWB_STRENGTH_TAU));
-
-            tex2Dstore(FA_AwbStateStorage, int2(0, 0), float4(cur, smoothedConf));
+            tex2Dstore(FA_AwbStateStorage, int2(0, 0), float4(cur, confSm));
             tex2Dstore(FA_AwbStateStorage, int2(1, 0),
-                       float4(uncertain,
+                       float4(holdTimer,
                               haveScene ? meanY : meanYPrev,
                               haveScene ? meanRn : meanRnPrev,
                               haveScene ? meanBn : meanBnPrev));
             tex2Dstore(FA_AwbStateStorage, int2(2, 0), float4(tgt, 1.0));
             tex2Dstore(FA_AwbStateStorage, int2(3, 0),
-                       float4(recentCut, confident ? 1.0 : 0.0, strengthSm,
+                       float4(recentCut, evidence ? 1.0 : 0.0, agreement,
                               haveScene ? 1.0 : 0.0));
         }
 
-        if (!FA_Finite1(smoothedConf)) smoothedConf = 0.0;
-        float confScale = saturate(smoothedConf * 2.0);
-        float3 applied = clamp(cur * strengthSm * confScale,
-                               -_FA_AWB_GAIN_LIMIT_LOG, _FA_AWB_GAIN_LIMIT_LOG);
+        if (!FA_Finite1(confSm)) confSm = 0.0;
+        float3 applied = clamp(cur, -gainLim, gainLim);
         float3 d65White = FA_TempWhiteRGB(6500.0);
         float3 illum = FA_AwbNormLuma(d65White * exp(-applied));
         float3 lmsEstimate = mul(FA_RGB_TO_LMS, illum);
