@@ -158,6 +158,7 @@ uniform float frametime < source = "frametime"; >;
 #define FA_LIN_EXP (2.4)
 #define FA_NW (0.9965953869)
 #define FA_LN2 (0.6931471805599453)
+#define FA_SANITIZE_MAX (65504.0)
 
 #define FA_LUT_SIZE (1024)
 #define FA_LUT_MIN_EV (-16.47393)
@@ -361,9 +362,22 @@ groupshared float3 FA_AwbMu;
 groupshared float3 FA_AwbMuInit;
 groupshared float  FA_AwbMuW0;
 
+float FA_SanitizeScalar(float v)
+{
+    uint bits = asuint(v);
+    if ((bits & 0x7F800000u) == 0x7F800000u)
+        return (((bits & 0x007FFFFFu) == 0u) && ((bits >> 31) == 0u)) ? FA_SANITIZE_MAX : 0.0;
+    return clamp(v, 0.0, FA_SANITIZE_MAX);
+}
+
+float3 FA_Sanitize(float3 c)
+{
+    return float3(FA_SanitizeScalar(c.x), FA_SanitizeScalar(c.y), FA_SanitizeScalar(c.z));
+}
+
 float FA_SRGBDecode1(float c)
 {
-    c = max(c, 0.0);
+    c = FA_SanitizeScalar(c);
     return (c <= 0.04045) ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4);
 }
 
@@ -372,7 +386,7 @@ float FA_SRGBEncode1(float l)
     return (l <= 0.0031308) ? (12.92 * l) : (1.055 * pow(max(l, 0.0), 1.0 / 2.4) - 0.055);
 }
 
-float FA_GammaDecode1(float c) { return pow(max(c, 0.0), 2.2); }
+float FA_GammaDecode1(float c) { return pow(FA_SanitizeScalar(c), 2.2); }
 float FA_GammaEncode1(float l) { return pow(max(l, 0.0), 1.0 / 2.2); }
 
 float FA_InputDecode1(float c)  { return (InputEncoding == 0) ? FA_SRGBDecode1(c) : FA_GammaDecode1(c); }
@@ -386,11 +400,6 @@ float3 FA_Decode(float3 c)
 float3 FA_Encode(float3 c)
 {
     return float3(FA_OutputEncode1(c.r), FA_OutputEncode1(c.g), FA_OutputEncode1(c.b));
-}
-
-float3 FA_Sanitize(float3 c)
-{
-    return max(c, 0.0);
 }
 
 bool FA_Finite1(float v)
@@ -447,15 +456,17 @@ float FA_Hermite(float x, float x0, float x1, float y0, float y1, float m0, floa
 
 float FA_LutIndex(float u, float gainEV)
 {
-    return clamp((log2(max(u, 1.0e-9)) + gainEV - FA_LUT_MIN_EV)
-               * ((float)(FA_LUT_SIZE - 1) / FA_LUT_EV_RANGE), 0.0, (float)(FA_LUT_SIZE - 1));
+    float raw = (log2(max(u, 1.0e-9)) + gainEV - FA_LUT_MIN_EV)
+              * ((float)(FA_LUT_SIZE - 1) / FA_LUT_EV_RANGE);
+    raw = FA_Finite1(raw) ? raw : 0.0;
+    return clamp(raw, 0.0, (float)(FA_LUT_SIZE - 1));
 }
 
 float FA_LUTFetch(float u, float gainEV)
 {
-    if (u <= 0.0) return 0.0;
+    if (!(u > 0.0) || !FA_Finite1(u)) return 0.0;
     float fi = FA_LutIndex(u, gainEV);
-    int i0 = (int)fi;
+    int i0 = clamp((int)fi, 0, FA_LUT_SIZE - 1);
     int i1 = min(i0 + 1, FA_LUT_SIZE - 1);
     float t = fi - (float)i0;
     float v0 = tex2Dfetch(FA_LUTSampler, int2(i0, 0)).r;
@@ -973,9 +984,9 @@ float FA_StatsRollWeight(float3 c)
     return min(1.0 - smoothstep(0.80, 0.97, cMax), smoothstep(0.0, 0.02, cMin));
 }
 
-bool FA_StatsPixelValid(float3 c)
+bool FA_StatsAverageValid(float3 a)
 {
-    return (dot(c, FA_LUMA) > FA_AWB_DARK_MIN) && (max(c.r, max(c.g, c.b)) < FA_CLIP_MAX);
+    return (dot(a, FA_LUMA) > FA_AWB_DARK_MIN) && (max(a.r, max(a.g, a.b)) < FA_CLIP_MAX);
 }
 
 float3 FA_StatsTileAverage(float3 self, float3 right, float3 below, float3 diag,
@@ -1017,15 +1028,49 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
     float4 acc3 = float4(0.0, 0.0, 0.0, 0.0);
     float4 acc4 = float4(0.0, 0.0, 0.0, 0.0);
 
+    float3 rowA[10];
+    float3 rowB[10];
+    float3 rowC[10];
+    [unroll]
+    for (int k0 = 0; k0 < 10; ++k0)
+    {
+        rowA[k0] = float3(0.0, 0.0, 0.0);
+        rowB[k0] = float3(0.0, 0.0, 0.0);
+        rowC[k0] = float3(0.0, 0.0, 0.0);
+    }
+
+    if (awbEnabled)
+    {
+        [unroll]
+        for (int k1 = 0; k1 < 10; ++k1)
+        {
+            rowA[k1] = FA_StatsLoad(tileBase + int2(k1, 0));
+            rowB[k1] = FA_StatsLoad(tileBase + int2(k1, 1));
+        }
+    }
+
     [loop]
     for (int sj = 0; sj < FA_AWB_TILE; ++sj)
     {
-        [loop]
+        if (awbEnabled)
+        {
+            [unroll]
+            for (int k2 = 0; k2 < 10; ++k2)
+                rowC[k2] = FA_StatsLoad(tileBase + int2(k2, sj + 2));
+        }
+        else
+        {
+            [unroll]
+            for (int k3 = 0; k3 < FA_AWB_TILE; ++k3)
+                rowA[k3] = FA_StatsLoad(tileBase + int2(k3, sj));
+        }
+
+        [unroll]
         for (int si = 0; si < FA_AWB_TILE; ++si)
         {
             const int2 p = tileBase + int2(si, sj);
             const bool inBounds = (p.x >= 0) && (p.y >= 0) && (p.x < BUFFER_WIDTH) && (p.y < BUFFER_HEIGHT);
-            float3 c = FA_StatsLoad(p);
+            float3 c = rowA[si];
             float w = inBounds ? FA_StatsWeight(p, halfSize, invDiag2) : 0.0;
             float Y = dot(c, FA_LUMA);
             float cMax = max(c.r, max(c.g, c.b));
@@ -1038,7 +1083,9 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
                 atomicAdd(FA_P1Samples, sampleWeight);
                 if (cMax > 0.0)
                 {
-                    int bin = clamp((int)floor((log2(max(Y, minLin)) - FA_LOG_MIN) * ((float)FA_HIST_BINS / FA_LOG_RANGE)), 0, FA_HIST_BINS - 1);
+                    float binF = (log2(max(Y, minLin)) - FA_LOG_MIN) * ((float)FA_HIST_BINS / FA_LOG_RANGE);
+                    binF = FA_Finite1(binF) ? binF : 0.0;
+                    int bin = clamp((int)floor(binF), 0, FA_HIST_BINS - 1);
                     atomicAdd(FA_P1Bins[bin], sampleWeight);
                     atomicAdd(FA_P1Valid, sampleWeight);
                     if (cMax >= FA_CLIP_MAX) atomicAdd(FA_P1Bright, sampleWeight);
@@ -1046,15 +1093,19 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
 
                 if (awbEnabled)
                 {
-                    float3 c10 = FA_StatsLoad(p + int2(1, 0));
-                    float3 c01 = FA_StatsLoad(p + int2(0, 1));
-                    float3 c11 = FA_StatsLoad(p + int2(1, 1));
+                    float3 c10 = rowA[si + 1];
+                    float3 c01 = rowB[si];
+                    float3 c11 = rowB[si + 1];
+                    float3 c20 = rowA[si + 2];
+                    float3 c21 = rowB[si + 2];
+                    float3 c02 = rowC[si];
+                    float3 c12 = rowC[si + 1];
                     bool hasRight = (p.x + 1 < BUFFER_WIDTH);
                     bool hasBelow = (p.y + 1 < BUFFER_HEIGHT);
                     bool hasDiag = hasRight && hasBelow;
                     float3 cA = FA_StatsTileAverage(c, c10, c01, c11, hasRight, hasBelow, hasDiag);
                     float YA = dot(cA, FA_LUMA);
-                    bool validSelf = (YA > FA_AWB_DARK_MIN) && (max(cA.r, max(cA.g, cA.b)) < FA_CLIP_MAX);
+                    bool validSelf = FA_StatsAverageValid(cA);
 
                     if (validSelf)
                     {
@@ -1083,21 +1134,10 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
 
                     if (p.x + 1 < BUFFER_WIDTH && validSelf)
                     {
-                        bool rightValid;
-                        if (((p.x + 1) & (FA_AWB_TILE - 1)) != 0)
-                        {
-                            float3 c20 = FA_StatsLoad(p + int2(2, 0));
-                            float3 c21 = FA_StatsLoad(p + int2(2, 1));
-                            float3 rA = FA_StatsTileAverage(c10, c20, c11, c21,
-                                (p.x + 2 < BUFFER_WIDTH), (p.y + 1 < BUFFER_HEIGHT),
-                                (p.x + 2 < BUFFER_WIDTH) && (p.y + 1 < BUFFER_HEIGHT));
-                            float YR = dot(rA, FA_LUMA);
-                            rightValid = (YR > FA_AWB_DARK_MIN) && (max(rA.r, max(rA.g, rA.b)) < FA_CLIP_MAX);
-                        }
-                        else
-                        {
-                            rightValid = FA_StatsPixelValid(c10);
-                        }
+                        float3 rA = FA_StatsTileAverage(c10, c20, c11, c21,
+                            (p.x + 2 < BUFFER_WIDTH), (p.y + 1 < BUFFER_HEIGHT),
+                            (p.x + 2 < BUFFER_WIDTH) && (p.y + 1 < BUFFER_HEIGHT));
+                        bool rightValid = FA_StatsAverageValid(rA);
                         if (rightValid)
                         {
                             float3 dRaw = c10 - c;
@@ -1116,21 +1156,10 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
 
                     if (p.y + 1 < BUFFER_HEIGHT && validSelf)
                     {
-                        bool belowValid;
-                        if (((p.y + 1) & (FA_AWB_TILE - 1)) != 0)
-                        {
-                            float3 c02 = FA_StatsLoad(p + int2(0, 2));
-                            float3 c12 = FA_StatsLoad(p + int2(1, 2));
-                            float3 bA = FA_StatsTileAverage(c01, c11, c02, c12,
-                                (p.x + 1 < BUFFER_WIDTH), (p.y + 2 < BUFFER_HEIGHT),
-                                (p.x + 1 < BUFFER_WIDTH) && (p.y + 2 < BUFFER_HEIGHT));
-                            float YB = dot(bA, FA_LUMA);
-                            belowValid = (YB > FA_AWB_DARK_MIN) && (max(bA.r, max(bA.g, bA.b)) < FA_CLIP_MAX);
-                        }
-                        else
-                        {
-                            belowValid = FA_StatsPixelValid(c01);
-                        }
+                        float3 bA = FA_StatsTileAverage(c01, c11, c02, c12,
+                            (p.x + 1 < BUFFER_WIDTH), (p.y + 2 < BUFFER_HEIGHT),
+                            (p.x + 1 < BUFFER_WIDTH) && (p.y + 2 < BUFFER_HEIGHT));
+                        bool belowValid = FA_StatsAverageValid(bA);
                         if (belowValid)
                         {
                             float3 dRaw = c01 - c;
@@ -1147,6 +1176,16 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
                         }
                     }
                 }
+            }
+        }
+
+        if (awbEnabled)
+        {
+            [unroll]
+            for (int k4 = 0; k4 < 10; ++k4)
+            {
+                rowA[k4] = rowB[k4];
+                rowB[k4] = rowC[k4];
             }
         }
     }
@@ -1754,6 +1793,8 @@ void FA_GamutLutFillCS(uint3 id : SV_DispatchThreadID)
 
 float FA_GamutCmax(float L, float hue)
 {
+    hue = FA_Finite1(hue) ? hue : 0.0;
+    L = FA_Finite1(L) ? saturate(L) : 0.0;
     return tex2D(FA_GamutLutSampler, float2((hue + FA_PI) / FA_TWO_PI, L)).r;
 }
 
@@ -1884,6 +1925,7 @@ float4 FA_OutputPS(float4 position : SV_Position, float2 texcoord : TEXCOORD0) :
             balanced = FA_WhiteBalance(balanced, wbGain);
         encoded = FA_Encode(clamp(max(balanced, 0.0), 0.0, 1.0));
     }
+    encoded = min(FA_Sanitize(encoded), 1.0);
     return float4(encoded, originalEncoded.a);
 }
 
