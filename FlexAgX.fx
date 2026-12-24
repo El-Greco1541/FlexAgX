@@ -55,7 +55,7 @@ uniform int InputEncoding <
     ui_label = "Game Colour Curve";
     ui_type = "combo";
     ui_items = "sRGB\0Gamma 2.2\0";
-    ui_tooltip = "The brightness curve your game uses. Most games use sRGB. Set it wrong and Auto White Balance gets a little less accurate.";
+    ui_tooltip = "Pick the brightness style your game uses. Most games use sRGB, so start there.";
 > = 0;
 
 uniform int OutputEncoding <
@@ -63,13 +63,13 @@ uniform int OutputEncoding <
     ui_label = "Monitor Colour Curve";
     ui_type = "combo";
     ui_items = "sRGB\0Gamma 2.2\0";
-    ui_tooltip = "The brightness curve your monitor uses. Leave on sRGB unless you know yours differs.";
+    ui_tooltip = "Pick the brightness style your monitor uses. Most monitors use sRGB; if unsure, keep this.";
 > = 0;
 
 uniform bool AgX <
     ui_category = "Main";
     ui_label = "AgX";
-    ui_tooltip = "Applies the AgX filmic transform with hue stability, gamut softening and shadow detail. Turn off to keep only Auto Exposure, Colour Temperature and Auto White Balance.";
+    ui_tooltip = "Gives a softer, film-like look that tames very bright colours and brings out dark detail. Turn off for a plainer image.";
 > = true;
 
 uniform float AutoExposure <
@@ -78,19 +78,19 @@ uniform float AutoExposure <
     ui_type = "slider";
     ui_min = 0.0; ui_max = 1.5; ui_step = 0.05;
     ui_units = " EV";
-    ui_tooltip = "How far Auto Exposure may brighten or darken the image, in EV. 0 disables Auto Exposure entirely without affecting anything else.";
+    ui_tooltip = "Lets the image brighten or darken on its own, up to this amount. 0 turns it off.";
 > = 0.8;
 
 uniform bool Dithering <
     ui_category = "Main";
     ui_label = "Dithering";
-    ui_tooltip = "Adds faint noise to smooth gradients to hide colour banding.";
+    ui_tooltip = "Adds faint grain to smooth areas like skies so they don't show colour stripes. Only works when AgX is on.";
 > = true;
 
 uniform bool AutoHighlightKnee <
     ui_category = "Highlights and Shadows";
     ui_label = "Auto Highlights";
-    ui_tooltip = "Automatically sets where bright areas start to soften, based on the scene.";
+    ui_tooltip = "Lets the image decide where bright areas start to fade. Turn off to set it yourself with Highlight Start.";
 > = true;
 
 uniform float HighlightKnee <
@@ -98,7 +98,7 @@ uniform float HighlightKnee <
     ui_label = "Highlight Start";
     ui_type = "slider";
     ui_min = 0.40; ui_max = 0.55; ui_step = 0.01;
-    ui_tooltip = "Where bright areas start to soften toward white. Lower softens more of the brights. Only used when Auto Highlights is off.";
+    ui_tooltip = "Brightness where bright areas start to fade toward white. Lower = more fading. Only works when Auto Highlights is off and AgX is on.";
 > = 0.50;
 
 uniform float ShadowPreservation <
@@ -107,24 +107,16 @@ uniform float ShadowPreservation <
     ui_type = "slider";
     ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
     ui_units = "%";
-    ui_tooltip = "Stops dark areas from turning flat black. 0% turns it off.";
+    ui_tooltip = "Brings back detail in the darkest areas so they don't turn solid black. 0% turns it off. Only works when AgX is on.";
 > = 100.0;
 
-uniform float HueRestoration <
-    ui_category = "Colour";
-    ui_label = "Hue Stability";
-    ui_type = "slider";
-    ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
-    ui_units = "%";
-    ui_tooltip = "Stops colours from shifting hue, including muted ones. 0% turns it off.";
-> = 100.0;
 
 uniform float GamutRolloffStart <
     ui_category = "Colour";
     ui_label = "Vivid Colour Softening";
     ui_type = "slider";
     ui_min = 0.60; ui_max = 0.95; ui_step = 0.01;
-    ui_tooltip = "How early very vivid colours are pulled back to fit the screen. Lower softens more.";
+    ui_tooltip = "Softens the most intense colours to fit your screen. Lower = more softening. Only works when AgX is on.";
 > = 0.80;
 
 uniform float ColorTemp <
@@ -133,13 +125,21 @@ uniform float ColorTemp <
     ui_type = "slider";
     ui_min = 2000.0; ui_max = 12000.0; ui_step = 50.0;
     ui_units = " K";
-    ui_tooltip = "Makes the image warmer or cooler. 6500 K is neutral; lower is warmer, higher is cooler. Disabled while Auto White Balance is on.";
+    ui_tooltip = "Makes the image warmer (yellow) or cooler (blue). 6500 is neutral. Lower is warmer, higher is cooler.";
 > = 6500.0;
+
+uniform float ColorTint <
+    ui_category = "Colour";
+    ui_label = "Tint";
+    ui_type = "slider";
+    ui_min = -0.02; ui_max = 0.02; ui_step = 0.001;
+    ui_tooltip = "Adds a green or pink tint. 0 is neutral. Slide right for pink, left for green.";
+> = 0.0;
 
 uniform bool AutoWhiteBalance <
     ui_category = "Colour";
     ui_label = "Auto White Balance";
-    ui_tooltip = "Automatically estimates the colour of the scene's lighting and removes it. Turns off the Colour Temperature slider. Changes fade in smoothly, without flicker. Aggressiveness sets how strong the correction is.";
+    ui_tooltip = "Automatically removes unwanted colour from the lighting, like a yellow indoor glow. Colour Temperature and Tint work on top of it.";
 > = false;
 
 uniform float AWBAggressiveness <
@@ -147,8 +147,17 @@ uniform float AWBAggressiveness <
     ui_label = "Aggressiveness";
     ui_type = "slider";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "How strongly Auto White Balance corrects colour. 0 keeps the original colour, tints included. 1 removes even strong colour casts. Only works when Auto White Balance is on.";
+    ui_tooltip = "How much colour cast Auto White Balance can remove. Low = gentle, high = can fix strong casts. Only works when Auto White Balance is on.";
 > = 0.70;
+
+uniform float AWBResponse <
+    ui_category = "Colour";
+    ui_label = "Adaptation Speed";
+    ui_type = "slider";
+    ui_min = 0.3; ui_max = 2.5; ui_step = 0.05;
+    ui_units = "x";
+    ui_tooltip = "How fast the colour correction reacts to lighting changes. Low = slow and smooth, high = quick but may be noticeable. Only works when Auto White Balance is on.";
+> = 1.0;
 
 uniform float frametime < source = "frametime"; >;
 
@@ -211,9 +220,6 @@ uniform float frametime < source = "frametime"; >;
 #define FA_AE_P_TOP (0.995)
 #define FA_CLIP_MAX (0.985)
 
-#define FA_WB_CHROMA_MAX (0.20)
-#define FA_WB_CHROMA_EXCESS (0.3)
-
 #define FA_PI (3.14159265358979323846)
 #define FA_TWO_PI (6.28318530717958647692)
 #define FA_EPS_LUMA (1.0e-4)
@@ -224,37 +230,57 @@ uniform float frametime < source = "frametime"; >;
 #define FA_AWB_GROUP_SIZE (FA_AWB_THREADS * FA_AWB_TILE)
 #define FA_AWB_GROUPS_X (((BUFFER_WIDTH) + FA_AWB_GROUP_SIZE - 1) / FA_AWB_GROUP_SIZE)
 #define FA_AWB_GROUPS_Y (((BUFFER_HEIGHT) + FA_AWB_GROUP_SIZE - 1) / FA_AWB_GROUP_SIZE)
-#define FA_GLUT_SIZE (512)
+#define FA_GLUT_SIZE (1024)
 #define FA_AWB_RED_SLOTS (256)
+#define FA_AWB_REC (5)
 #define FA_AWB_DARK_MIN (0.0015)
 #define FA_AWB_BRIGHT_MIN (0.50)
-#define FA_AWB_GAIN_LIMIT_LOG (0.3364722366212129)
-#define FA_AWB_GAIN_LIMIT_HI (0.5306282510621704)
-#define FA_AWB_CUT_CHROMA (0.06)
-#define FA_AWB_CUR_TAU (1.0)
-#define FA_AWB_CUT_TAU (0.45)
-#define FA_AWB_MAX_RATE (0.18)
-#define FA_AWB_CUT_RATE (0.45)
-#define FA_AWB_TARGET_TAU (0.50)
-#define FA_AWB_TARGET_RATE (0.30)
-#define FA_AWB_CUT_BOOST_TAU (0.70)
-#define FA_AWB_DEADBAND (0.004)
-#define FA_AWB_CONF_TAU (0.35)
-#define FA_AWB_HOLD_SECONDS (8.0)
-#define FA_AWB_RELAX_RATE (0.03)
-#define FA_AWB_AGREEMENT_SIGMA (0.15)
-#define FA_AWB_E1_CAP (0.5)
+#define FA_AWB_SEEK_K (500.0)
+#define FA_AWB_SEEK_FLOOR_K (100.0)
+#define FA_AWB_SEEK_FLOOR_W (0.25)
+#define FA_AWB_GRAY_K (8.0)
+#define FA_AWB_BRIGHT_K (100.0)
+#define FA_AWB_EDGE_END_K (100.0)
+#define FA_AWB_EDGE_CHROMA_K (625.0)
 #define FA_AWB_EDGE_MIN (0.02)
-#define FA_AWB_PLAUS_CHROMA_LO (0.50)
-#define FA_AWB_PLAUS_CHROMA_HI (1.10)
-#define FA_AWB_SPREAD_MIN (0.01)
-#define FA_AWB_E2_MIN (6.0)
-#define FA_AWB_E2_FULL (48.0)
-#define FA_AWB_E3_MIN (10.0)
-#define FA_AWB_E3_FULL (64.0)
-#define FA_AWB_SOLO_DISCOUNT (0.85)
+#define FA_AWB_IRLS (3)
+#define FA_AWB_POOL_SIGMA_MIN (0.015)
+#define FA_AWB_POOL_SIGMA_MAX (0.05)
+#define FA_AWB_OUTLIER_MIN (0.004)
+#define FA_AWB_MIXED_OUTLIER (0.20)
+#define FA_AWB_MIXED_PENALTY (0.60)
+#define FA_AWB_COHER_TAU (0.008)
+#define FA_AWB_AGREE_SIGMA (0.18)
+#define FA_AWB_SIGNIF_LO (0.02)
+#define FA_AWB_SIGNIF_HI (0.05)
+#define FA_AWB_GAIN_LIMIT_HI (0.5306282510621704)
+#define FA_AWB_RANGE_LO (0.12)
+#define FA_AWB_RANGE_HI (0.60)
+#define FA_AWB_DEADBAND (0.004)
+#define FA_AWB_TAU_TARGET (0.85)
+#define FA_AWB_TGT_RATE (0.22)
+#define FA_AWB_TGT_RATE_CUT (3.0)
+#define FA_AWB_TAU_SLOW (2.00)
+#define FA_AWB_TAU_FAST (0.75)
+#define FA_AWB_TAU_GAP_LO (0.012)
+#define FA_AWB_TAU_GAP_HI (0.07)
+#define FA_AWB_RATE_CUR (0.25)
+#define FA_AWB_RATE_CUT (0.85)
+#define FA_AWB_CUT_CONFIRM (0.12)
+#define FA_AWB_CUT_CHROMA (0.045)
+#define FA_AWB_CUT_LUMA (0.35)
+#define FA_AWB_CUT_HIST_LO (0.30)
+#define FA_AWB_CUT_HIST_HI (0.55)
+#define FA_AWB_CUT_BOOST_TAU (0.60)
+#define FA_AWB_CONF_TAU (0.45)
+#define FA_AWB_CONF_EVIDENCE (0.08)
+#define FA_AWB_CONF_SCALE (0.60)
+#define FA_AWB_HOLD_SECONDS (5.0)
+#define FA_AWB_RELAX_RATE (0.04)
+#define FA_AWB_LUMA_DOT2 (0.561924)
 
 static const float3 FA_LUMA = float3(0.2126, 0.7152, 0.0722);
+static const float FA_LUMA_DOT2 = 0.561924;
 
 static const float3x3 FA_RGB_TO_LMS = float3x3(
     0.4122214708, 0.5363325363, 0.0514459929,
@@ -265,8 +291,6 @@ static const float3x3 FA_LMS_TO_RGB = float3x3(
      4.0767416621, -3.3077115913,  0.2309699292,
     -1.2684380046,  2.6097574011, -0.3413193965,
     -0.0041960863, -0.7034186147,  1.7076147010);
-
-static const float3 FA_WB_REFERENCE_LMS = float3(1.0106792805, 1.0017568775, 1.0211812566);
 
 texture2D FA_Hist
 {
@@ -301,7 +325,7 @@ sampler2D FA_LUTSampler
 
 texture2D FA_WB
 {
-    Width = 1; Height = 1; Format = RGBA32F;
+    Width = 4; Height = 1; Format = RGBA32F;
 };
 storage2D FA_WBStorage { Texture = FA_WB; };
 
@@ -334,7 +358,7 @@ sampler2D FA_WBSampler
 
 texture2D FA_AwbGroups
 {
-    Width = FA_AWB_GROUPS_X * 5; Height = FA_AWB_GROUPS_Y; Format = RGBA32F;
+    Width = FA_AWB_GROUPS_X * FA_AWB_REC; Height = FA_AWB_GROUPS_Y; Format = RGBA32F;
 };
 storage2D FA_AwbGroupsStorage { Texture = FA_AwbGroups; };
 
@@ -358,9 +382,16 @@ groupshared uint FA_P1Bright;
 groupshared uint FA_P1Samples;
 groupshared int  FA_UpdateHistRef;
 groupshared float4 FA_AwbRed[FA_AWB_RED_SLOTS];
-groupshared float3 FA_AwbMu;
-groupshared float3 FA_AwbMuInit;
-groupshared float  FA_AwbMuW0;
+groupshared float2 FA_AwbMu;
+groupshared float  FA_AwbMass;
+groupshared float  FA_AwbScale;
+groupshared float  FA_AwbVarW;
+groupshared float  FA_AwbSpread;
+groupshared float  FA_AwbOutlier;
+groupshared float4 FA_AwbPop[4];
+groupshared float  FA_AwbPopW[4];
+groupshared float2 FA_AwbGrayMu;
+groupshared float  FA_AwbGrayOut;
 
 float FA_SanitizeScalar(float v)
 {
@@ -584,244 +615,129 @@ float FA_CompressiveRolloff(float x, float start)
     return 1.0 - (1.0 - endValue) / (1.0 + 4.0 * over * over);
 }
 
-float3 FA_GamutRowsAt(float u, float kl, float km, float ks)
-{
-    float l_ = 1.0 + u * kl;
-    float m_ = 1.0 + u * km;
-    float s_ = 1.0 + u * ks;
-    float l = l_ * l_ * l_;
-    float m = m_ * m_ * m_;
-    float s = s_ * s_ * s_;
-    return float3(
-         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
-}
+static const float3 FA_HUE_DIR_A = float3(0.3963377774, -0.1055613458, -0.0894841775);
+static const float3 FA_HUE_DIR_B = float3(0.2158037573, -0.0638541728, -1.2914855480);
 
-float FA_MinGamutRow(float u, float kl, float km, float ks)
-{
-    float3 rows = FA_GamutRowsAt(u, kl, km, ks);
-    return min(rows.x, min(rows.y, rows.z));
-}
+static const float3x3 FA_LAB_TO_LMSP = float3x3(
+    1.0,  0.3963377774,  0.2158037573,
+    1.0, -0.1055613458, -0.0638541728,
+    1.0, -0.0894841775, -1.2914855480);
 
-float FA_RowDipCandidate(float A, float B, float C, float D, float uEnd, float best)
-{
-    float fe = ((A * uEnd + B) * uEnd + C) * uEnd + D;
-    if (fe < -1.0e-6 && uEnd < best) best = uEnd;
+static const float3x3 FA_OKLMS_TO_LMSIPT = float3x3(
+     0.46845327034093726,  0.59771988134625997, -0.066187650072517062,
+    -0.33106476285838904,  1.38051628174066200, -0.049505135803232958,
+    -0.070140916942958723, -0.38709946881312923,  1.4574310239989681);
 
-    float disc = B * B - 3.0 * A * C;
-    if (abs(A) > 1.0e-9)
+static const float3x3 FA_LMSIPT_TO_IPT = float3x3(
+    0.4,    0.4,    0.2,
+    4.455, -4.851,  0.396,
+    0.8056, 0.3572, -1.1628);
+
+float FA_CubicFirstExit(float a0, float a1, float a2, float a3, float vSign)
+{
+    float m = max(max(abs(a0), abs(a1)), max(abs(a2), abs(a3)));
+    if (!(m > 1.0e-30)) return 1.0e30;
+    float n0 = a0 / m;
+    float n1 = a1 / m;
+    float n2 = a2 / m;
+    float n3 = a3 / m;
+    float r0 = 1.0e30;
+    float r1 = 1.0e30;
+    float r2 = 1.0e30;
+    if (abs(n3) < 1.0e-10)
     {
+        if (abs(n2) < 1.0e-10)
+        {
+            if (abs(n1) > 1.0e-10) r0 = -n0 / n1;
+        }
+        else
+        {
+            float disc = n1 * n1 - 4.0 * n2 * n0;
+            if (disc >= 0.0)
+            {
+                float sq = sqrt(disc);
+                r0 = (-n1 - sq) / (2.0 * n2);
+                r1 = (-n1 + sq) / (2.0 * n2);
+            }
+        }
+    }
+    else
+    {
+        float b = n2 / n3;
+        float c = n1 / n3;
+        float d = n0 / n3;
+        float p = c - b * b / 3.0;
+        float q = 2.0 * b * b * b / 27.0 - b * c / 3.0 + d;
+        float disc = q * q * 0.25 + p * p * p / 27.0;
         if (disc > 0.0)
         {
             float sq = sqrt(disc);
-            float u1 = (-B - sq) / (3.0 * A);
-            float u2 = (-B + sq) / (3.0 * A);
-            float f1 = ((A * u1 + B) * u1 + C) * u1 + D;
-            if (u1 > 0.0 && u1 < uEnd && f1 < -1.0e-6 && u1 < best) best = u1;
-            float f2 = ((A * u2 + B) * u2 + C) * u2 + D;
-            if (u2 > 0.0 && u2 < uEnd && f2 < -1.0e-6 && u2 < best) best = u2;
+            r0 = FA_SignedCbrt(-q * 0.5 + sq) + FA_SignedCbrt(-q * 0.5 - sq) - b / 3.0;
+        }
+        else
+        {
+            float pp = min(p, 0.0);
+            float mm = 2.0 * sqrt(-pp / 3.0);
+            float arg = (pp < -1.0e-12) ? clamp(3.0 * q / (pp * mm), -1.0, 1.0) : 1.0;
+            float phiA = acos(arg) / 3.0;
+            r0 = mm * cos(phiA) - b / 3.0;
+            r1 = mm * cos(phiA - FA_TWO_PI / 3.0) - b / 3.0;
+            r2 = mm * cos(phiA - 2.0 * FA_TWO_PI / 3.0) - b / 3.0;
         }
     }
-    else if (abs(B) > 1.0e-9)
+    float best = 1.0e30;
+    [unroll]
+    for (int k = 0; k < 3; ++k)
     {
-        float u = -C / (2.0 * B);
-        float f = ((A * u + B) * u + C) * u + D;
-        if (u > 0.0 && u < uEnd && f < -1.0e-6 && u < best) best = u;
+        float r = (k == 0) ? r0 : ((k == 1) ? r1 : r2);
+        if (r > 1.0e-7 && r < best && FA_Finite1(r))
+        {
+            [unroll]
+            for (int it = 0; it < 2; ++it)
+            {
+                float fr = ((n3 * r + n2) * r + n1) * r + n0;
+                float dr = (3.0 * n3 * r + 2.0 * n2) * r + n1;
+                r -= (abs(dr) > 1.0e-9) ? (fr / dr) : 0.0;
+            }
+            if (r > 1.0e-7 && r < best && FA_Finite1(r))
+            {
+                float dr = (3.0 * n3 * r + 2.0 * n2) * r + n1;
+                if (vSign * dr > 0.0) best = r;
+            }
+        }
     }
     return best;
 }
 
-float FA_FirstDipLocation(float uEnd, float kl, float km, float ks)
+float FA_CmaxExact(float L, float hue)
 {
-    float kl2 = kl * kl;
-    float km2 = km * km;
-    float ks2 = ks * ks;
-    float kl3 = kl2 * kl;
-    float km3 = km2 * km;
-    float ks3 = ks2 * ks;
-
-    float dip = FA_RowDipCandidate(
-        +4.0767416621 * kl3 - 3.3077115913 * km3 + 0.2309699292 * ks3,
-        3.0 * (+4.0767416621 * kl2 - 3.3077115913 * km2 + 0.2309699292 * ks2),
-        3.0 * (+4.0767416621 * kl  - 3.3077115913 * km  + 0.2309699292 * ks),
-        +4.0767416621 - 3.3077115913 + 0.2309699292, uEnd, 1.0e30);
-    dip = FA_RowDipCandidate(
-        -1.2684380046 * kl3 + 2.6097574011 * km3 - 0.3413193965 * ks3,
-        3.0 * (-1.2684380046 * kl2 + 2.6097574011 * km2 - 0.3413193965 * ks2),
-        3.0 * (-1.2684380046 * kl  + 2.6097574011 * km  - 0.3413193965 * ks),
-        -1.2684380046 + 2.6097574011 - 0.3413193965, uEnd, dip);
-    dip = FA_RowDipCandidate(
-        -0.0041960863 * kl3 - 0.7034186147 * km3 + 1.7076147010 * ks3,
-        3.0 * (-0.0041960863 * kl2 - 0.7034186147 * km2 + 1.7076147010 * ks2),
-        3.0 * (-0.0041960863 * kl  - 0.7034186147 * km  + 1.7076147010 * ks),
-        -0.0041960863 - 0.7034186147 + 1.7076147010, uEnd, dip);
-    return (dip < 1.0e29) ? dip : 0.0;
+    if (L <= FA_EPS_LUMA || L >= 1.0 - FA_EPS_LUMA) return 0.0;
+    float ch = cos(hue);
+    float sh = sin(hue);
+    float3 d = FA_HUE_DIR_A * ch + FA_HUE_DIR_B * sh;
+    float3 d2 = d * d;
+    float3 d3 = d2 * d;
+    float3 md1 = mul(FA_LMS_TO_RGB, d);
+    float3 md2 = mul(FA_LMS_TO_RGB, d2);
+    float3 md3 = mul(FA_LMS_TO_RGB, d3);
+    float L2 = L * L;
+    float L3 = L2 * L;
+    float best = FA_CubicFirstExit(L3 - 1.0, 3.0 * L2 * md1.x, 3.0 * L * md2.x, md3.x, 1.0);
+    best = min(best, FA_CubicFirstExit(L3, 3.0 * L2 * md1.x, 3.0 * L * md2.x, md3.x, -1.0));
+    best = min(best, FA_CubicFirstExit(L3 - 1.0, 3.0 * L2 * md1.y, 3.0 * L * md2.y, md3.y, 1.0));
+    best = min(best, FA_CubicFirstExit(L3, 3.0 * L2 * md1.y, 3.0 * L * md2.y, md3.y, -1.0));
+    best = min(best, FA_CubicFirstExit(L3 - 1.0, 3.0 * L2 * md1.z, 3.0 * L * md2.z, md3.z, 1.0));
+    best = min(best, FA_CubicFirstExit(L3, 3.0 * L2 * md1.z, 3.0 * L * md2.z, md3.z, -1.0));
+    return clamp(best, 0.0, 0.5);
 }
 
-float FA_BisectFirstCrossing(float uDip, float kl, float km, float ks)
+float3 FA_IPTFromLab(float3 lab)
 {
-    float lo = 0.0;
-    float hi = uDip;
-    [loop]
-    for (int repair = 0; repair < 30; ++repair)
-    {
-        float mid = 0.5 * (lo + hi);
-        if (FA_MinGamutRow(mid, kl, km, ks) >= 0.0) lo = mid;
-        else hi = mid;
-    }
-    return lo;
-}
-
-float FA_FitHalley(float a, float b, float k0, float k1, float k2, float k3, float k4,
-                   float wl, float wm, float ws, float kl, float km, float ks)
-{
-    float S = k0 + k1 * a + k2 * b + k3 * a * a + k4 * a * b;
-    [unroll]
-    for (int refine = 0; refine < 2; ++refine)
-    {
-        float l_ = 1.0 + S * kl;
-        float m_ = 1.0 + S * km;
-        float s_ = 1.0 + S * ks;
-        float l = l_ * l_ * l_;
-        float m = m_ * m_ * m_;
-        float s = s_ * s_ * s_;
-        float ldS = 3.0 * kl * l_ * l_;
-        float mdS = 3.0 * km * m_ * m_;
-        float sdS = 3.0 * ks * s_ * s_;
-        float ldS2 = 6.0 * kl * kl * l_;
-        float mdS2 = 6.0 * km * km * m_;
-        float sdS2 = 6.0 * ks * ks * s_;
-        float F  = wl * l + wm * m + ws * s;
-        float F1 = wl * ldS + wm * mdS + ws * sdS;
-        float F2 = wl * ldS2 + wm * mdS2 + ws * sdS2;
-        S -= F * F1 / (F1 * F1 - 0.5 * F * F2);
-    }
-    return S;
-}
-
-bool FA_TryRegion(float a, float b, float kl, float km, float ks,
-                  float k0, float k1, float k2, float k3, float k4,
-                  float wl, float wm, float ws, int rowIdx, out float S)
-{
-    S = FA_FitHalley(a, b, k0, k1, k2, k3, k4, wl, wm, ws, kl, km, ks);
-    if (!FA_Finite1(S) || S <= 0.0 || S >= 4.0) return false;
-
-    float uDip = FA_FirstDipLocation(S * (1.0 - 1.0e-4), kl, km, ks);
-    if (uDip > 0.0)
-    {
-        S = FA_BisectFirstCrossing(uDip, kl, km, ks);
-        return true;
-    }
-
-    float3 rows = FA_GamutRowsAt(S, kl, km, ks);
-    float F = (rowIdx == 0) ? rows.x : ((rowIdx == 1) ? rows.y : rows.z);
-    return abs(F) <= 1.0e-5;
-}
-
-float FA_ComputeMaxSaturation(float a, float b)
-{
-    float kl = +0.3963377774 * a + 0.2158037573 * b;
-    float km = -0.1055613458 * a - 0.0638541728 * b;
-    float ks = -0.0894841775 * a - 1.2914855480 * b;
-
-    float S;
-    bool ok;
-    if (-1.88170328 * a - 0.80936493 * b > 1.0)
-        ok = FA_TryRegion(a, b, kl, km, ks, +1.19086277, +1.76576728, +0.59662641, +0.75515197, +0.56771245,
-                          +4.0767416621, -3.3077115913, +0.2309699292, 0, S);
-    else if (1.81444104 * a - 1.19445276 * b > 1.0)
-        ok = FA_TryRegion(a, b, kl, km, ks, +0.73956515, -0.45954404, +0.08285427, +0.12541070, +0.14503204,
-                          -1.2684380046, +2.6097574011, -0.3413193965, 1, S);
-    else
-        ok = FA_TryRegion(a, b, kl, km, ks, +1.35733652, -0.00915799, -1.15130210, -0.50559606, +0.00692167,
-                          -0.0041960863, -0.7034186147, +1.7076147010, 2, S);
-
-    if (ok) return S;
-
-    float Sa;
-    float Sb;
-    bool okA = FA_TryRegion(a, b, kl, km, ks, +0.73956515, -0.45954404, +0.08285427, +0.12541070, +0.14503204,
-                            -1.2684380046, +2.6097574011, -0.3413193965, 1, Sa);
-    bool okB = FA_TryRegion(a, b, kl, km, ks, +1.35733652, -0.00915799, -1.15130210, -0.50559606, +0.00692167,
-                            -0.0041960863, -0.7034186147, +1.7076147010, 2, Sb);
-    if (okA && okB) return min(Sa, Sb);
-    if (okA) return Sa;
-    if (okB) return Sb;
-
-    return FA_BisectFirstCrossing(0.85, kl, km, ks);
-}
-
-float FA_GamutMaxChroma(float L, float a, float b)
-{
-    float S = FA_ComputeMaxSaturation(a, b);
-    S = clamp(S, 0.0, 4.0);
-
-    float kl = +0.3963377774 * a + 0.2158037573 * b;
-    float km = -0.1055613458 * a - 0.0638541728 * b;
-    float ks = -0.0894841775 * a - 1.2914855480 * b;
-
-    float3 rgbAtMax = FA_LinearFromOklab(float3(1.0, S * a, S * b));
-    float LCusp = pow(max(max(rgbAtMax.r, max(rgbAtMax.g, rgbAtMax.b)), 1.0e-6), -1.0 / 3.0);
-
-    float t;
-    if (L <= LCusp)
-    {
-        t = S * L;
-    }
-    else
-    {
-        t = S * LCusp * (L - 1.0) / (LCusp - 1.0);
-
-        float lDt = kl;
-        float mDt = km;
-        float sDt = ks;
-
-        [unroll]
-        for (int refine = 0; refine < 3; ++refine)
-        {
-            float l_ = L + t * kl;
-            float m_ = L + t * km;
-            float s_ = L + t * ks;
-            float l = l_ * l_ * l_;
-            float m = m_ * m_ * m_;
-            float s = s_ * s_ * s_;
-            float ldt = 3.0 * lDt * l_ * l_;
-            float mdt = 3.0 * mDt * m_ * m_;
-            float sdt = 3.0 * sDt * s_ * s_;
-            float ldt2 = 6.0 * lDt * lDt * l_;
-            float mdt2 = 6.0 * mDt * mDt * m_;
-            float sdt2 = 6.0 * sDt * sDt * s_;
-
-            float rD = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s - 1.0;
-            float r1 = 4.0767416621 * ldt - 3.3077115913 * mdt + 0.2309699292 * sdt;
-            float r2 = 4.0767416621 * ldt2 - 3.3077115913 * mdt2 + 0.2309699292 * sdt2;
-
-            float gD = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s - 1.0;
-            float g1 = -1.2684380046 * ldt + 2.6097574011 * mdt - 0.3413193965 * sdt;
-            float g2 = -1.2684380046 * ldt2 + 2.6097574011 * mdt2 - 0.3413193965 * sdt2;
-
-            float bD = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s - 1.0;
-            float b1 = -0.0041960863 * ldt - 0.7034186147 * mdt + 1.7076147010 * sdt;
-            float b2 = -0.0041960863 * ldt2 - 0.7034186147 * mdt2 + 1.7076147010 * sdt2;
-
-            float F = rD;
-            float F1 = r1;
-            float F2 = r2;
-            if (gD > F) { F = gD; F1 = g1; F2 = g2; }
-            if (bD > F) { F = bD; F1 = b1; F2 = b2; }
-
-            float denom = F1 * F1 - 0.5 * F * F2;
-            t -= (abs(denom) > 1.0e-9) ? (F * F1 / denom)
-                                       : ((abs(F1) > 1.0e-9) ? (F / F1) : 0.0);
-            t = clamp(t, 0.0, S * L);
-        }
-
-        t = clamp(t, 0.0, S * L);
-    }
-
-    if (!FA_Finite1(t) || t < 0.0) t = 0.0;
-    return t;
+    float3 lmsP = mul(FA_LAB_TO_LMSP, lab);
+    float3 lms = lmsP * lmsP * lmsP;
+    float3 lmsI = mul(FA_OKLMS_TO_LMSIPT, lms);
+    float3 lmsIp = sign(lmsI) * pow(abs(lmsI), 0.43);
+    return mul(FA_LMSIPT_TO_IPT, lmsIp);
 }
 
 float FA_IGN(float x, float y)
@@ -871,24 +787,102 @@ float3 FA_TempWhiteRGB(float tempK)
     return w / max(dot(w, FA_LUMA), 1.0e-6);
 }
 
-float3 FA_ColorTempGain()
+static const float3x3 FA_CAT16 = float3x3(
+    0.401288, 0.650173, -0.051461,
+    -0.250268, 1.204414, 0.045854,
+    -0.002079, 0.048952, 0.953127);
+
+static const float3x3 FA_CAT16_INV = float3x3(
+    1.8620678551, -1.0112546305, 0.1491867754,
+    0.3875265432, 0.6214474419, -0.0089739852,
+    -0.0158414988, -0.034122938, 1.0499644369);
+
+float FA_CtLocusU(float t)
 {
-    float3 white = FA_TempWhiteRGB(clamp(ColorTemp, 1667.0, 25000.0));
+    return ((((((((((((((-3.0852951366346874e-06 * t + -5.3495444576812805e-06) * t + 2.7393791493803553e-05) * t + -1.0088836113957005e-05) * t + -4.310723049510559e-05) * t + 7.372462352675893e-05) * t + -9.327023349187081e-05) * t + 0.00011349615842848038) * t + -8.203180214952772e-05) * t + -0.0001850212154378659) * t + 0.0014147811462581908) * t + -0.005248886959028086) * t + 0.0076992391085675335) * t + 0.06386028617275384) * t + 0.23753032561014217);
+}
 
-    float3 lab = FA_OklabFromLinear(white);
-    float C = sqrt(lab.y * lab.y + lab.z * lab.z);
-    if (C > FA_WB_CHROMA_MAX)
+float FA_CtLocusV(float t)
+{
+    return ((((((((((((((1.5688121273668865e-05 * t + -6.891365989652472e-06) * t + -6.84085214274815e-05) * t + 8.0373994324698e-05) * t + 5.896038324621314e-06) * t + -6.0392020761682874e-05) * t + 0.00014497930940178105) * t + -0.0003855402572362549) * t + 0.0008062101677342563) * t + -0.0013494720002853835) * t + 0.00093333487241207) * t + 0.004542825235257887) * t + -0.020215188370907435) * t + 0.032826684524396944) * t + 0.34179572320517543);
+}
+
+float FA_CtLocusUd(float t)
+{
+    return (((((((((((((-4.3194131912885624e-05 * t + -6.954407794985665e-05) * t + 0.00032872549792564265) * t + -0.00011097719725352705) * t + -0.00043107230495105595) * t + 0.0006635216117408303) * t + -0.0007461618679349665) * t + 0.0007944731089993627) * t + -0.0004921908128971663) * t + -0.0009251060771893296) * t + 0.005659124585032763) * t + -0.015746660877084255) * t + 0.015398478217135067) * t + 0.06386028617275384);
+}
+
+float FA_CtLocusVd(float t)
+{
+    return (((((((((((((0.0002196336978313641 * t + -8.958775786548213e-05) * t + -0.0008209022571297781) * t + 0.000884113937571678) * t + 5.8960383246213144e-05) * t + -0.0005435281868551459) * t + 0.0011598344752142484) * t + -0.002698781800653784) * t + 0.004837261006405538) * t + -0.006747360001426918) * t + 0.00373333948964828) * t + 0.013628475705773663) * t + -0.04043037674181487) * t + 0.032826684524396944);
+}
+
+float FA_CtEnvGreen(float k)
+{
+    return ((((((3.8624896450558306 * k + -9.211745497518404) * k + 7.46404768437825) * k + -2.7246702904077282) * k + 0.659895651254735) * k + 0.15082235441725245) * k + 0.0039812970560258445);
+}
+
+float3 FA_CtUVToXYZ(float2 uv)
+{
+    float d = 6.0 * uv.x - 24.0 * uv.y + 12.0;
+    float x = 9.0 * uv.x / d;
+    float y = 6.0 * uv.y / d;
+    return float3(x / y, 1.0, (1.0 - x - y) / y);
+}
+
+float2 FA_CtTargetUV()
+{
+    float kelvin = clamp(ColorTemp, 2000.0, 12000.0);
+    float mired = 1000000.0 / kelvin;
+    float t = (mired - 291.66666666666669) * 0.0048;
+    float tRef = (153.84615384615384 - 291.66666666666669) * 0.0048;
+    float duv = -clamp(ColorTint, -0.02, 0.02);
+    float offset = duv;
+    if (duv > 0.0)
     {
-        float c2 = FA_WB_CHROMA_MAX + (C - FA_WB_CHROMA_MAX) * FA_WB_CHROMA_EXCESS;
-        lab.y *= c2 / C;
-        lab.z *= c2 / C;
-        white = FA_LinearFromOklab(lab);
-        white = max(white, 0.0);
-        white /= max(dot(white, FA_LUMA), 1.0e-4);
+        float env = FA_CtEnvGreen((kelvin - 2000.0) * 0.0001);
+        offset = duv * env / (env * 0.98 + duv);
     }
+    float2 tangent = float2(FA_CtLocusUd(t) * 0.0048, FA_CtLocusVd(t) * 0.0048);
+    float2 perp = float2(-tangent.y, tangent.x) / sqrt(max(dot(tangent, tangent), 1.0e-20));
+    perp = (perp.y < 0.0) ? -perp : perp;
+    float2 uvLocus = float2(FA_CtLocusU(t), FA_CtLocusV(t));
+    float2 uvRef = float2(FA_CtLocusU(tRef), FA_CtLocusV(tRef));
+    return float2(0.1978300066, 0.31221333) + (uvLocus - uvRef) + perp * offset;
+}
 
-    float3 lmsW = mul(FA_RGB_TO_LMS, white);
-    return lmsW / FA_WB_REFERENCE_LMS;
+void FA_ColourTempMatrix(out float3 row0, out float3 row1, out float3 row2)
+{
+    row0 = float3(1.0, 0.0, 0.0);
+    row1 = float3(0.0, 1.0, 0.0);
+    row2 = float3(0.0, 0.0, 1.0);
+    if (ColorTemp == 6500.0 && ColorTint == 0.0)
+        return;
+    float kelvin = clamp(ColorTemp, 2000.0, 12000.0);
+    if (!(kelvin > 0.0))
+        return;
+    float3 xyzTarget = FA_CtUVToXYZ(FA_CtTargetUV());
+    float3 xyzD65 = FA_CtUVToXYZ(float2(0.1978300066, 0.31221333));
+    float3 lmsTarget = mul(FA_CAT16, xyzTarget);
+    float3 lmsD65 = mul(FA_CAT16, xyzD65);
+    float3 gain = clamp(lmsTarget / lmsD65, 0.05, 20.0);
+    if (!FA_Finite1(gain.x) || !FA_Finite1(gain.y) || !FA_Finite1(gain.z))
+        return;
+    float a00 = 1.8620678551 * gain.x;
+    float a01 = -1.0112546305 * gain.y;
+    float a02 = 0.1491867754 * gain.z;
+    float a10 = 0.3875265432 * gain.x;
+    float a11 = 0.6214474419 * gain.y;
+    float a12 = -0.0089739852 * gain.z;
+    float a20 = -0.0158414988 * gain.x;
+    float a21 = -0.034122938 * gain.y;
+    float a22 = 1.0499644369 * gain.z;
+    float3 m0 = float3(0.401288, 0.650173, -0.051461);
+    float3 m1 = float3(-0.250268, 1.204414, 0.045854);
+    float3 m2 = float3(-0.002079, 0.048952, 0.953127);
+    row0 = a00 * m0 + a01 * m1 + a02 * m2;
+    row1 = a10 * m0 + a11 * m1 + a12 * m2;
+    row2 = a20 * m0 + a21 * m1 + a22 * m2;
 }
 
 float3 FA_WhiteBalance(float3 rgb, float3 wbGain)
@@ -902,9 +896,48 @@ float3 FA_AwbNormLuma(float3 e)
     return e / max(dot(e, FA_LUMA), 1.0e-6);
 }
 
+float3 FA_AwbNeutralize(float3 v)
+{
+    return v - FA_LUMA * (dot(v, FA_LUMA) / FA_LUMA_DOT2);
+}
+
+void FA_AwbChroma(float3 c, out float rn, out float bn, out float rho2)
+{
+    float s = max(c.r + c.g + c.b, 1.0e-6);
+    rn = c.r / s;
+    bn = c.b / s;
+    float rnC = rn - 0.333333343;
+    float bnC = bn - 0.333333343;
+    rho2 = rnC * rnC + bnC * bnC;
+}
+
+void FA_AwbEdgeAccum(float3 cA, float3 cB, float wA, float wB,
+                     float rnA, float bnA, float refR, float refB, float edgeMin,
+                     inout float4 accDir)
+{
+    float rnB;
+    float bnB;
+    float rhoB2;
+    FA_AwbChroma(cB, rnB, bnB, rhoB2);
+    float3 dRaw = cB - cA;
+    if (dot(dRaw, FA_LUMA) < 0.0) dRaw = -dRaw;
+    float dMag = length(dRaw);
+    if (dMag < edgeMin) return;
+    float dA2 = (rnA - refR) * (rnA - refR) + (bnA - refB) * (bnA - refB);
+    float dB2 = (rnB - refR) * (rnB - refR) + (bnB - refB) * (bnB - refB);
+    float dChroma2 = (rnB - rnA) * (rnB - rnA) + (bnB - bnA) * (bnB - bnA);
+    float gate = exp(-FA_AWB_EDGE_END_K * 0.5 * (dA2 + dB2) - FA_AWB_EDGE_CHROMA_K * dChroma2);
+    float ew = 0.5 * (wA + wB) * gate;
+    accDir += ew * float4(dRaw.r, dRaw.g, dRaw.b, 1.0);
+}
+
+float FA_AwbTanh(float x)
+{
+    return 1.0 - 2.0 / (exp2(2.0 * x * 1.4426950408889634) + 1.0);
+}
+
 float FA_AwbPlausibility(float3 e)
 {
-    float agg = saturate(AWBAggressiveness);
     float X = dot(e, float3(0.4124564, 0.3575761, 0.1804375));
     float Y = max(dot(e, FA_LUMA), 1.0e-6);
     float Z = dot(e, float3(0.0193339, 0.1191920, 0.9503041));
@@ -917,10 +950,9 @@ float FA_AwbPlausibility(float3 e)
     float cct = 449.0 * n * n * n + 3525.0 * n * n + 6823.3 * n + 5520.33;
     bool cctValid = (cct > 1667.0 && cct < 25000.0);
 
-    float cctFloor = lerp(0.35, 0.75, agg);
     float cctPlaus = cctValid
-                   ? (cctFloor + (1.0 - cctFloor) * smoothstep(2000.0, 3400.0, cct)
-                            * (1.0 - smoothstep(14000.0, 26000.0, cct)))
+                   ? (0.65 + 0.35 * smoothstep(2000.0, 3400.0, cct)
+                              * (1.0 - smoothstep(14000.0, 26000.0, cct)))
                    : 0.0;
 
     float duvPlaus = 0.0;
@@ -928,17 +960,12 @@ float FA_AwbPlausibility(float3 e)
     {
         float2 xy = FA_BlackbodyXY(cct);
         float duv = length(float2(x - xy.x, y - xy.y));
-        float duvLo = lerp(0.008, 0.026, agg);
-        float duvHi = lerp(0.03, 0.08, agg);
-        duvPlaus = 1.0 - smoothstep(duvLo, duvHi, duv);
+        duvPlaus = 1.0 - smoothstep(0.020, 0.055, duv);
     }
 
     float3 logE = log(max(e, 1.0e-6));
     float chroma = length(logE - dot(logE, FA_LUMA));
-    float chromaPenalty = 0.75 - 0.45 * agg;
-    float chromaLo = lerp(FA_AWB_PLAUS_CHROMA_LO, 0.95, agg);
-    float chromaHi = lerp(FA_AWB_PLAUS_CHROMA_HI, 1.90, agg);
-    float chromaPlaus = 1.0 - chromaPenalty * smoothstep(chromaLo, chromaHi, chroma);
+    float chromaPlaus = 1.0 - 0.35 * smoothstep(0.55, 1.25, chroma);
     return saturate(cctPlaus * chromaPlaus * duvPlaus);
 }
 
@@ -947,7 +974,7 @@ float3 FA_AwbCorrectionLog(float3 e, float3 refWhite)
     float3 corr = refWhite / max(e, 1.0e-4);
     corr /= max(dot(corr, FA_LUMA), 1.0e-6);
     float3 l = log(max(corr, 1.0e-6));
-    l -= dot(l, FA_LUMA);
+    l = FA_AwbNeutralize(l);
     return l;
 }
 
@@ -1011,6 +1038,18 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
     float sceneLuma = (sceneState.x > 0.5) ? exp2(clamp(sceneEV, FA_LOG_MIN, FA_LOG_MAX)) : 0.05;
     float awbBrightMin = lerp(0.08, FA_AWB_BRIGHT_MIN, smoothstep(0.08, FA_AWB_BRIGHT_MIN, sceneLuma * 4.0));
     float awbEdgeMin = lerp(0.002, FA_AWB_EDGE_MIN, smoothstep(0.002, FA_AWB_EDGE_MIN, sceneLuma * 8.0));
+
+    float3 d65White = FA_TempWhiteRGB(6500.0);
+    float2 refSeek = float2(1.0, 1.0);
+    if (awbEnabled)
+    {
+        float4 awbTgt4 = tex2Dfetch(FA_AwbStateStorage, int2(1, 0));
+        float3 awbTgt = FA_Finite1(awbTgt4.x) ? awbTgt4.xyz : float3(0.0, 0.0, 0.0);
+        awbTgt = clamp(awbTgt, -FA_AWB_GAIN_LIMIT_HI, FA_AWB_GAIN_LIMIT_HI);
+        float3 illumRef = FA_AwbNormLuma(d65White * exp(-awbTgt));
+        float sRef = max(illumRef.r + illumRef.g + illumRef.b, 1.0e-6);
+        refSeek = float2(illumRef.r / sRef, illumRef.b / sRef);
+    }
 
     float2 halfSize = 0.5 * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
     float invDiag2 = 1.0 / (halfSize.x * halfSize.x + halfSize.y * halfSize.y);
@@ -1104,76 +1143,61 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
                     bool hasBelow = (p.y + 1 < BUFFER_HEIGHT);
                     bool hasDiag = hasRight && hasBelow;
                     float3 cA = FA_StatsTileAverage(c, c10, c01, c11, hasRight, hasBelow, hasDiag);
-                    float YA = dot(cA, FA_LUMA);
                     bool validSelf = FA_StatsAverageValid(cA);
+                    float YA = dot(cA, FA_LUMA);
+
+                    acc4.x += w;
+                    acc4.y += wA;
+                    if (cMax >= FA_CLIP_MAX) acc4.z += w;
+
+                    float rnA = 0.0;
+                    float bnA = 0.0;
+                    float rhoA2 = 0.0;
 
                     if (validSelf)
                     {
-                        float3 cc = cA;
-                        float ccMax = max(cc.r, max(cc.g, cc.b));
-                        if (ccMax > FA_AWB_E1_CAP)
-                            cc *= lerp(1.0, FA_AWB_E1_CAP / ccMax, saturate((ccMax - FA_AWB_E1_CAP) * 10.0));
-                        float invSum = 1.0 / max(cc.r + cc.g + cc.b, 1.0e-6);
-                        float rn = cc.r * invSum;
-                        float bn = cc.b * invSum;
-                        float rnC = rn - (1.0 / 3.0);
-                        float bnC = bn - (1.0 / 3.0);
+                        FA_AwbChroma(cA, rnA, bnA, rhoA2);
+                        acc4.w += wA * YA;
 
-                        acc0 += wA * float4(1.0, cc.r * cc.r * cc.r, cc.g * cc.g * cc.g, cc.b * cc.b * cc.b);
-                        acc3 += wA * float4(0.0, rn, rnC * rnC, bn);
-                        acc4 += wA * float4(bnC * bnC, YA, 0.0, 0.0);
-                        if (YA >= awbBrightMin)
-                        {
-                            float cMaxB = max(cA.r, max(cA.g, cA.b));
-                            float nu = min(cA.r, min(cA.g, cA.b)) / max(cMaxB, 1.0e-6);
-                            float nu2 = nu * nu;
-                            acc1 += wA * nu2 * nu2 * float4(cA.r, cA.g, cA.b, 1.0);
-                        }
+                        float d2ref = (rnA - refSeek.x) * (rnA - refSeek.x)
+                                    + (bnA - refSeek.y) * (bnA - refSeek.y);
+
+                        float bandMid = smoothstep(0.02, 0.05, YA)
+                                      * (1.0 - smoothstep(0.85, 0.97, cMax));
+                        float wS = wA * (bandMid * exp(-FA_AWB_SEEK_K * d2ref)
+                                       + FA_AWB_SEEK_FLOOR_W * exp(-FA_AWB_SEEK_FLOOR_K * rhoA2));
+                        acc0 += wS * float4(1.0, rnA, bnA, d2ref);
+
+                        float bandG = smoothstep(0.010, 0.025, YA)
+                                    * (1.0 - smoothstep(0.75, 0.95, YA));
+                        float wG = wA * bandG * exp(-FA_AWB_GRAY_K * rhoA2);
+                        acc1 += wG * float4(1.0, rnA, bnA, rhoA2);
+
+                        float wB = wA * smoothstep(awbBrightMin, awbBrightMin + 0.10, YA)
+                                 * exp(-FA_AWB_BRIGHT_K * d2ref);
+                        acc2 += wB * float4(1.0, rnA, bnA, d2ref);
                     }
-                    acc4.w += w;
 
-                    if (p.x + 1 < BUFFER_WIDTH && validSelf)
+                    if (hasRight && validSelf)
                     {
-                        float3 rA = FA_StatsTileAverage(c10, c20, c11, c21,
+                        float3 cB = FA_StatsTileAverage(c10, c20, c11, c21,
                             (p.x + 2 < BUFFER_WIDTH), (p.y + 1 < BUFFER_HEIGHT),
                             (p.x + 2 < BUFFER_WIDTH) && (p.y + 1 < BUFFER_HEIGHT));
-                        bool rightValid = FA_StatsAverageValid(rA);
-                        if (rightValid)
-                        {
-                            float3 dRaw = c10 - c;
-                            float dMag = max(abs(dRaw.r), max(abs(dRaw.g), abs(dRaw.b)));
-                            if (dMag >= awbEdgeMin)
-                            {
-                                if (dot(dRaw, FA_LUMA) < 0.0) dRaw = -dRaw;
-                                float ew = 0.5 * (w + FA_StatsWeight(p + int2(1, 0), halfSize, invDiag2))
-                                         * max(rollWeight, FA_StatsRollWeight(c10));
-                                acc2 += ew * float4(dRaw.r, dRaw.g, dRaw.b, 1.0);
-                                acc3.x += ew * abs(dot(dRaw, FA_LUMA));
-                                acc4.z += ew * length(dRaw);
-                            }
-                        }
+                        if (FA_StatsAverageValid(cB))
+                            FA_AwbEdgeAccum(cA, cB, wA,
+                                FA_StatsWeight(p + int2(1, 0), halfSize, invDiag2) * FA_StatsRollWeight(cB),
+                                rnA, bnA, refSeek.x, refSeek.y, awbEdgeMin, acc3);
                     }
 
-                    if (p.y + 1 < BUFFER_HEIGHT && validSelf)
+                    if (hasBelow && validSelf)
                     {
-                        float3 bA = FA_StatsTileAverage(c01, c11, c02, c12,
+                        float3 cB = FA_StatsTileAverage(c01, c11, c02, c12,
                             (p.x + 1 < BUFFER_WIDTH), (p.y + 2 < BUFFER_HEIGHT),
                             (p.x + 1 < BUFFER_WIDTH) && (p.y + 2 < BUFFER_HEIGHT));
-                        bool belowValid = FA_StatsAverageValid(bA);
-                        if (belowValid)
-                        {
-                            float3 dRaw = c01 - c;
-                            float dMag = max(abs(dRaw.r), max(abs(dRaw.g), abs(dRaw.b)));
-                            if (dMag >= awbEdgeMin)
-                            {
-                                if (dot(dRaw, FA_LUMA) < 0.0) dRaw = -dRaw;
-                                float ew = 0.5 * (w + FA_StatsWeight(p + int2(0, 1), halfSize, invDiag2))
-                                         * max(rollWeight, FA_StatsRollWeight(c01));
-                                acc2 += ew * float4(dRaw.r, dRaw.g, dRaw.b, 1.0);
-                                acc3.x += ew * abs(dot(dRaw, FA_LUMA));
-                                acc4.z += ew * length(dRaw);
-                            }
-                        }
+                        if (FA_StatsAverageValid(cB))
+                            FA_AwbEdgeAccum(cA, cB, wA,
+                                FA_StatsWeight(p + int2(0, 1), halfSize, invDiag2) * FA_StatsRollWeight(cB),
+                                rnA, bnA, refSeek.x, refSeek.y, awbEdgeMin, acc3);
                     }
                 }
             }
@@ -1212,7 +1236,7 @@ void FA_StatsCS(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 ti
 
         if (lane == 0)
         {
-            int2 storeBase = int2((int)(gid.x * 5u), (int)gid.y);
+            int2 storeBase = int2((int)(gid.x * FA_AWB_REC), (int)gid.y);
             tex2Dstore(FA_AwbGroupsStorage, storeBase + int2(0, 0), red0);
             tex2Dstore(FA_AwbGroupsStorage, storeBase + int2(1, 0), red1);
             tex2Dstore(FA_AwbGroupsStorage, storeBase + int2(2, 0), red2);
@@ -1437,9 +1461,13 @@ void FA_StateCS(uint3 tid : SV_GroupThreadID)
         FA_StateGain = exp2(gainEV);
         FA_StateJoin = buildKnee;
 
-        float3 wbBaseGain = FA_ColorTempGain();
-        if (AutoWhiteBalance) wbBaseGain = float3(1.0, 1.0, 1.0);
-        tex2Dstore(FA_WBStorage, int2(0, 0), float4(wbBaseGain, 0.0));
+        float3 ctRow0;
+        float3 ctRow1;
+        float3 ctRow2;
+        FA_ColourTempMatrix(ctRow0, ctRow1, ctRow2);
+        tex2Dstore(FA_WBStorage, int2(0, 0), float4(ctRow0, 0.0));
+        tex2Dstore(FA_WBStorage, int2(1, 0), float4(ctRow1, 0.0));
+        tex2Dstore(FA_WBStorage, int2(2, 0), float4(ctRow2, 0.0));
     }
     barrier();
 
@@ -1458,6 +1486,140 @@ void FA_StateCS(uint3 tid : SV_GroupThreadID)
         tex2Dstore(FA_LUTStorage, int2((int)i, 0), float4(FA_LutSh[i], 0.0, 0.0, 0.0));
 }
 
+
+bool FA_AwbGroupPoint(uint kind, float4 rec, float2 refCh, out float w, out float2 gm)
+{
+    w = rec.x;
+    gm = float2(0.0, 0.0);
+    if (!(w > 1.0e-6)) return false;
+    if (kind != 3)
+    {
+        gm = rec.yz / w;
+        return all(gm > -10.0) && all(gm < 10.0)
+            && FA_Finite1(gm.x) && FA_Finite1(gm.y);
+    }
+    float3 dSum = rec.yzw;
+    float Yd = dot(dSum, FA_LUMA);
+    if (!(Yd > 1.0e-6)) return false;
+    float3 e = dSum / Yd;
+    float ssum = max(e.r + e.g + e.b, 1.0e-6);
+    gm = float2(e.r / ssum, e.b / ssum);
+    return FA_Finite1(gm.x) && FA_Finite1(gm.y);
+}
+
+void FA_AwbPool(uint lane, uint kind, uint groupsX, uint groupCount, float2 refCh)
+{
+    bool chromaKind = (kind != 3);
+
+    float4 init = float4(0.0, 0.0, 0.0, 0.0);
+    for (uint g = lane; g < groupCount; g += 256u)
+    {
+        uint gx = g % groupsX;
+        uint gy = g / groupsX;
+        int2 base = int2((int)(gx * FA_AWB_REC), (int)gy);
+        float4 rec = tex2Dfetch(FA_AwbGroupsStorage, base + int2((int)kind, 0));
+        float w;
+        float2 gm;
+        if (FA_AwbGroupPoint(kind, rec, refCh, w, gm))
+        {
+            float vg = 0.0;
+            if (chromaKind)
+            {
+                float d2g = (gm.x - refCh.x) * (gm.x - refCh.x) + (gm.y - refCh.y) * (gm.y - refCh.y);
+                vg = max(rec.w / w - d2g, 0.0);
+            }
+            init += float4(w, w * gm.x, w * gm.y, w * vg);
+        }
+    }
+    float4 tot = FA_ReduceSum(lane, init);
+    if (lane == 0)
+    {
+        float mass = max(tot.x, 1.0e-6);
+        FA_AwbMass = mass;
+        FA_AwbMu = tot.yz / mass;
+        FA_AwbVarW = max(tot.w / mass, 0.0);
+    }
+    barrier();
+
+    float4 dev = float4(0.0, 0.0, 0.0, 0.0);
+    for (uint g2 = lane; g2 < groupCount; g2 += 256u)
+    {
+        uint gx2 = g2 % groupsX;
+        uint gy2 = g2 / groupsX;
+        int2 base2 = int2((int)(gx2 * FA_AWB_REC), (int)gy2);
+        float4 rec2 = tex2Dfetch(FA_AwbGroupsStorage, base2 + int2((int)kind, 0));
+        float w2;
+        float2 gm2;
+        if (FA_AwbGroupPoint(kind, rec2, refCh, w2, gm2))
+        {
+            float dx = gm2.x - FA_AwbMu.x;
+            float dy = gm2.y - FA_AwbMu.y;
+            dev.x += w2 * (dx * dx + dy * dy);
+        }
+    }
+    float4 devTot = FA_ReduceSum(lane, dev);
+    if (lane == 0)
+        FA_AwbScale = clamp(0.7 * sqrt(max(devTot.x / FA_AwbMass, 0.0)),
+                            FA_AWB_POOL_SIGMA_MIN, FA_AWB_POOL_SIGMA_MAX);
+    barrier();
+
+    [unroll]
+    for (uint it = 0; it < FA_AWB_IRLS; ++it)
+    {
+        float4 acc = float4(0.0, 0.0, 0.0, 0.0);
+        for (uint g3 = lane; g3 < groupCount; g3 += 256u)
+        {
+            uint gx3 = g3 % groupsX;
+            uint gy3 = g3 / groupsX;
+            int2 base3 = int2((int)(gx3 * FA_AWB_REC), (int)gy3);
+            float4 rec3 = tex2Dfetch(FA_AwbGroupsStorage, base3 + int2((int)kind, 0));
+            float w3;
+            float2 gm3;
+            if (FA_AwbGroupPoint(kind, rec3, refCh, w3, gm3))
+            {
+                float dx = gm3.x - FA_AwbMu.x;
+                float dy = gm3.y - FA_AwbMu.y;
+                float d2 = dx * dx + dy * dy;
+                float wt = w3 / (1.0 + d2 / (FA_AwbScale * FA_AwbScale));
+                acc += float4(wt, wt * gm3.x, wt * gm3.y, wt * d2);
+            }
+        }
+        float4 tot3 = FA_ReduceSum(lane, acc);
+        if (lane == 0)
+            FA_AwbMu = tot3.yz / max(tot3.x, 1.0e-6);
+        barrier();
+    }
+
+    float4 fin = float4(0.0, 0.0, 0.0, 0.0);
+    float outThr = max(9.0 * FA_AwbScale * FA_AwbScale, FA_AWB_OUTLIER_MIN);
+    for (uint g4 = lane; g4 < groupCount; g4 += 256u)
+    {
+        uint gx4 = g4 % groupsX;
+        uint gy4 = g4 / groupsX;
+        int2 base4 = int2((int)(gx4 * FA_AWB_REC), (int)gy4);
+        float4 rec4 = tex2Dfetch(FA_AwbGroupsStorage, base4 + int2((int)kind, 0));
+        float w4;
+        float2 gm4;
+        if (FA_AwbGroupPoint(kind, rec4, refCh, w4, gm4))
+        {
+            float dx = gm4.x - FA_AwbMu.x;
+            float dy = gm4.y - FA_AwbMu.y;
+            float d2 = dx * dx + dy * dy;
+            float wt = w4 / (1.0 + d2 / (FA_AwbScale * FA_AwbScale));
+            fin.x += wt * d2;
+            fin.y += wt;
+            if (d2 > outThr) fin.z += w4;
+        }
+    }
+    float4 finTot = FA_ReduceSum(lane, fin);
+    if (lane == 0)
+    {
+        FA_AwbSpread = finTot.x / max(finTot.y, 1.0e-6);
+        FA_AwbOutlier = finTot.z / max(FA_AwbMass, 1.0e-6);
+    }
+    barrier();
+}
+
 [numthreads(256, 1, 1)]
 void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
 {
@@ -1473,253 +1635,203 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
     const uint groupsX = (uint)FA_AWB_GROUPS_X;
     const uint groupsY = (uint)FA_AWB_GROUPS_Y;
     const uint groupCount = groupsX * groupsY;
+    const float3 d65White = FA_TempWhiteRGB(6500.0);
 
-    float4 a0 = float4(0.0, 0.0, 0.0, 0.0);
-    float4 a1 = float4(0.0, 0.0, 0.0, 0.0);
-    float4 a2 = float4(0.0, 0.0, 0.0, 0.0);
-    float4 a3 = float4(0.0, 0.0, 0.0, 0.0);
-    float4 a4 = float4(0.0, 0.0, 0.0, 0.0);
-    for (uint g = lane; g < groupCount; g += 256u)
+    float4 tgtIn4 = tex2Dfetch(FA_AwbStateStorage, int2(1, 0));
+    float3 tgtIn = FA_Finite1(tgtIn4.x) ? tgtIn4.xyz : float3(0.0, 0.0, 0.0);
+    tgtIn = clamp(tgtIn, -FA_AWB_GAIN_LIMIT_HI, FA_AWB_GAIN_LIMIT_HI);
+    float3 illumRef = FA_AwbNormLuma(d65White * exp(-tgtIn));
+    float sRef = max(illumRef.r + illumRef.g + illumRef.b, 1.0e-6);
+    const float2 refSeek = float2(illumRef.r / sRef, illumRef.b / sRef);
+
+    float4 accMeta = float4(0.0, 0.0, 0.0, 0.0);
+    for (uint gm = lane; gm < groupCount; gm += 256u)
     {
-        uint gx = g % groupsX;
-        uint gy = g / groupsX;
-        int2 base = int2((int)(gx * 5u), (int)gy);
-        a0 += tex2Dfetch(FA_AwbGroupsStorage, base);
-        a1 += tex2Dfetch(FA_AwbGroupsStorage, base + int2(1, 0));
-        a2 += tex2Dfetch(FA_AwbGroupsStorage, base + int2(2, 0));
-        a3 += tex2Dfetch(FA_AwbGroupsStorage, base + int2(3, 0));
-        a4 += tex2Dfetch(FA_AwbGroupsStorage, base + int2(4, 0));
+        uint gmx = gm % groupsX;
+        uint gmy = gm / groupsX;
+        int2 baseM = int2((int)(gmx * FA_AWB_REC), (int)gmy);
+        accMeta += tex2Dfetch(FA_AwbGroupsStorage, baseM + int2(4, 0));
     }
+    float4 meta = FA_ReduceSum(lane, accMeta);
 
-    a0 = FA_ReduceSum(lane, a0);
-    a1 = FA_ReduceSum(lane, a1);
-    a2 = FA_ReduceSum(lane, a2);
-    a3 = FA_ReduceSum(lane, a3);
-    a4 = FA_ReduceSum(lane, a4);
+    float WU = max(meta.y, 1.0e-6);
+    float meanY = meta.w / WU;
 
-    if (lane == 0)
+    [unroll]
+    for (uint k = 0; k < 4; ++k)
     {
-        FA_AwbMu = (a0.x > 1.0e-6)
-                 ? FA_AwbNormLuma(pow(max(a0.yzw / a0.x, float3(0.0, 0.0, 0.0)), 1.0 / 3.0))
-                 : float3(1.0, 1.0, 1.0);
-        FA_AwbMuInit = FA_AwbMu;
-        FA_AwbMuW0 = a0.x;
-    }
-    barrier();
-
-    for (int irls = 0; irls < 2; ++irls)
-    {
-        float3 weightedSum = float3(0.0, 0.0, 0.0);
-        float weightSum = 0.0;
-        for (uint g = lane; g < groupCount; g += 256u)
-        {
-            uint gx = g % groupsX;
-            uint gy = g / groupsX;
-            float4 groupSum = tex2Dfetch(FA_AwbGroupsStorage, int2((int)(gx * 5u), (int)gy));
-            if (groupSum.x > 1.0e-6)
-            {
-                float3 estimate = FA_AwbNormLuma(pow(max(groupSum.yzw / groupSum.x, float3(0.0, 0.0, 0.0)), 1.0 / 3.0));
-                float3 deviation = estimate - FA_AwbMu;
-                float weight = groupSum.x / (1.0 + dot(deviation, deviation) * 44.444);
-                weightedSum += weight * estimate;
-                weightSum += weight;
-            }
-        }
-        float4 totals = FA_ReduceSum(lane, float4(weightedSum, weightSum));
+        float2 refCh = (k == 1) ? float2(0.333333343, 0.333333343) : refSeek;
+        FA_AwbPool(lane, k, groupsX, groupCount, refCh);
         if (lane == 0)
         {
-            FA_AwbMu = (totals.w > 1.0e-6 && totals.w > 0.05 * FA_AwbMuW0)
-                     ? FA_AwbNormLuma(totals.xyz / totals.w)
-                     : FA_AwbMuInit;
+            float conf = 0.0;
+            float3 corr = float3(0.0, 0.0, 0.0);
+            float iv = 0.0;
+            if (FA_AwbMass > 1.0e-6)
+            {
+                float2 mu = FA_AwbMu;
+                float gn = max(1.0 - mu.x - mu.y, 1.0e-4);
+                float3 e = FA_AwbNormLuma(float3(mu.x, gn, mu.y));
+                float plaus = FA_AwbPlausibility(e);
+                float frac = FA_AwbMass / WU;
+                float suff = (k == 2) ? smoothstep(0.002, 0.02, frac)
+                                      : smoothstep(0.01, 0.08, frac);
+                float nPer = max(FA_AwbMass / (float)groupCount, 1.0e-6);
+                float excess = max(FA_AwbSpread - 3.0 * FA_AwbVarW / nPer, 0.0);
+                float coher = exp(-excess / FA_AWB_COHER_TAU);
+                float outlierOk = 1.0 - 0.7 * smoothstep(0.15, 0.45, FA_AwbOutlier);
+                conf = plaus * suff * max(coher, 0.15) * outlierOk;
+                corr = FA_AwbCorrectionLog(e, d65White);
+                iv = FA_AwbMass / max(FA_AwbVarW, 1.0e-6);
+                if (k == 1)
+                {
+                    FA_AwbGrayMu = mu;
+                    FA_AwbGrayOut = FA_AwbOutlier;
+                }
+            }
+            FA_AwbPop[k] = float4(corr, conf);
+            FA_AwbPopW[k] = max(iv, 1.0);
         }
         barrier();
     }
 
+    float agree = 1.0;
+    float fusedConf = 0.0;
+    float3 fused = float3(0.0, 0.0, 0.0);
+    float grayOut = 0.0;
+
     if (lane == 0)
     {
-        float agg = saturate(AWBAggressiveness);
-        float validWeight = a0.x;
-        float sampledWeight = a4.w;
-        float validFraction = validWeight / max(sampledWeight, 1.0e-6);
-        bool haveScene = (validWeight >= 64.0)
-                      && ((validFraction >= 0.05) || (validWeight >= 1024.0 && validFraction >= 0.01));
+        grayOut = FA_AwbGrayOut;
+        float ivMax = max(max(FA_AwbPopW[0], FA_AwbPopW[1]),
+                          max(FA_AwbPopW[2], FA_AwbPopW[3]));
+        float confSum = 0.0;
+        float wSum = 0.0;
+        float3 wcorr = float3(0.0, 0.0, 0.0);
+        [unroll]
+        for (uint f = 0; f < 4; ++f)
+        {
+            float wF = FA_AwbPop[f].w * sqrt(FA_AwbPopW[f] / max(ivMax, 1.0));
+            FA_AwbPopW[f] = wF;
+            confSum += FA_AwbPop[f].w;
+            wSum += wF;
+            wcorr += wF * FA_AwbPop[f].xyz;
+        }
+        if (wSum > 1.0e-6)
+        {
+            fused = wcorr / wSum;
+            float acc = 0.0;
+            [unroll]
+            for (uint f2 = 0; f2 < 4; ++f2)
+            {
+                float3 d = FA_AwbPop[f2].xyz - fused;
+                acc += FA_AwbPop[f2].w * dot(d, d);
+            }
+            agree = exp(-acc / max(confSum, 1.0e-6)
+                        / (FA_AWB_AGREE_SIGMA * FA_AWB_AGREE_SIGMA));
+        }
 
-        float meanY = a4.y / max(validWeight, 1.0e-6);
-        float meanRn = a3.y / max(validWeight, 1.0e-6);
-        float meanBn = a3.w / max(validWeight, 1.0e-6);
-        float varRn = max(a3.z / max(validWeight, 1.0e-6) - (meanRn - (1.0 / 3.0)) * (meanRn - (1.0 / 3.0)), 0.0);
-        float varBn = max(a4.x / max(validWeight, 1.0e-6) - (meanBn - (1.0 / 3.0)) * (meanBn - (1.0 / 3.0)), 0.0);
-        float stdC = sqrt(varRn + varBn);
+        float plausF = FA_AwbPlausibility(FA_AwbNormLuma(d65White * exp(-fused)));
+        fusedConf = saturate(confSum) * agree * plausF;
+        fusedConf *= smoothstep(FA_AWB_SIGNIF_LO, FA_AWB_SIGNIF_HI, length(fused));
+        fusedConf *= smoothstep(0.004, 0.02, meanY)
+                   * (1.0 - smoothstep(0.65, 0.92, meanY));
+        if (grayOut > FA_AWB_MIXED_OUTLIER)
+            fusedConf *= FA_AWB_MIXED_PENALTY;
 
-        float meanChroma = length(float2(meanRn - (1.0 / 3.0), meanBn - (1.0 / 3.0)));
-        float chromaRatio = meanChroma / max(stdC, 0.01);
-        float uniformCast = smoothstep(0.02, 0.05, meanChroma)
-                          * (1.0 - smoothstep(0.02, 0.045, stdC));
-        float dominancePenalty = lerp(1.0 - 0.65 * smoothstep(2.0, 4.0, chromaRatio), 1.0, uniformCast);
-        float bimodalPenalty = lerp(0.35, 1.0, saturate(chromaRatio / 0.6));
+        if (!FA_Finite1(fused.x) || !FA_Finite1(fused.y) || !FA_Finite1(fused.z) ||
+            !FA_Finite1(fusedConf) || !FA_Finite1(agree))
+        {
+            fused = float3(0.0, 0.0, 0.0);
+            fusedConf = 0.0;
+            agree = 1.0;
+        }
+    }
+    barrier();
 
-        float countTerm = smoothstep(64.0, 256.0, validWeight)
-                        * max(smoothstep(0.10, 0.35, validFraction),
-                              smoothstep(0.005, 0.02, validFraction) * smoothstep(1024.0, 4096.0, validWeight));
-        float exposureTerm = smoothstep(0.004, 0.02, meanY) * (1.0 - smoothstep(0.65, 0.92, meanY));
-        float edgePresence = smoothstep(16.0, 64.0, a2.w);
-        float diversityTerm = smoothstep(0.008, 0.045, stdC) * edgePresence;
+    bool haveScene = (meta.y >= 64.0) && (meta.y >= 0.02 * max(meta.x, 1.0e-6))
+                   && (meanY > FA_AWB_DARK_MIN);
+    float frameTime = frametime * 0.001;
+    bool stalled = frameTime > 0.5;
+    float total = clamp(frameTime, 0.001, 0.5);
+    float response = clamp(AWBResponse, 0.3, 2.5);
+    bool evidence = haveScene && (fusedConf > FA_AWB_CONF_EVIDENCE);
 
+    float aggCap = lerp(FA_AWB_RANGE_LO, FA_AWB_RANGE_HI, saturate(AWBAggressiveness));
+    float estMag = length(fused);
+    float3 estC = (estMag > 1.0e-6)
+                ? fused * (aggCap * FA_AwbTanh(estMag / aggCap) / estMag)
+                : float3(0.0, 0.0, 0.0);
+
+    if (lane == 0)
+    {
         float4 s0 = tex2Dfetch(FA_AwbStateStorage, int2(0, 0));
         float4 s1 = tex2Dfetch(FA_AwbStateStorage, int2(1, 0));
         float4 s2 = tex2Dfetch(FA_AwbStateStorage, int2(2, 0));
         float4 s3 = tex2Dfetch(FA_AwbStateStorage, int2(3, 0));
         if (!FA_Finite1(s0.x) || !FA_Finite1(s0.y) || !FA_Finite1(s0.z) || !FA_Finite1(s0.w) ||
             !FA_Finite1(s1.x) || !FA_Finite1(s1.y) || !FA_Finite1(s1.z) || !FA_Finite1(s1.w) ||
-            !FA_Finite1(s2.x) || !FA_Finite1(s2.y) || !FA_Finite1(s2.z) ||
-            !FA_Finite1(s3.x) || !FA_Finite1(s3.z) || abs(s2.w - 1.0) > 0.01)
+            !FA_Finite1(s2.x) || !FA_Finite1(s2.y) || !FA_Finite1(s2.z) || !FA_Finite1(s2.w) ||
+            !FA_Finite1(s3.x) || !FA_Finite1(s3.y) || !FA_Finite1(s3.z) || !FA_Finite1(s3.w))
         {
             s0 = float4(0.0, 0.0, 0.0, 0.0);
             s1 = float4(0.0, 0.0, 0.0, 0.0);
-            s2 = float4(0.0, 0.0, 0.0, 0.0);
+            s2 = float4(FA_AWB_HOLD_SECONDS, 0.0, 0.0, 0.0);
             s3 = float4(0.0, 0.0, 0.0, 0.0);
         }
 
-        float meanYPrev = s1.y;
-        float meanRnPrev = s1.z;
-        float meanBnPrev = s1.w;
         float3 cur = s0.xyz;
-        float confSm = s0.w;
-        float holdTimer = s1.x;
-        float3 tgt = s2.xyz;
-        float recentCutPrev = s3.x;
-
-        float3 e1 = FA_AwbMu;
-        float castPresence = smoothstep(0.015, 0.045, meanChroma)
-                           * smoothstep(0.35, 0.80, chromaRatio);
-        float aggFloor = agg * agg * max(uniformCast, castPresence) * countTerm;
-        float conf1 = 0.0;
-        if (max(a0.y, max(a0.z, a0.w)) > 0.0)
-        {
-            conf1 = FA_AwbPlausibility(e1) * countTerm
-                  * exposureTerm * lerp(0.15, 1.0, max(diversityTerm, uniformCast));
-            conf1 = max(conf1, aggFloor * exposureTerm);
-        }
-
-        float3 e2 = FA_AwbNormLuma(a1.xyz / max(a1.w, 1.0e-4));
-        float brightFractionE2 = a1.w / max(validWeight, 1.0e-6);
-        float conf2 = FA_AwbPlausibility(e2)
-                    * smoothstep(0.006, 0.04, brightFractionE2)
-                    * smoothstep(FA_AWB_E2_MIN, FA_AWB_E2_FULL, a1.w);
-        float flashRatio = meanY / max(meanYPrev, 0.02);
-        conf2 *= 1.0 - 0.85 * smoothstep(2.0, 6.0, flashRatio);
-        conf2 = max(conf2, aggFloor * smoothstep(0.006, 0.04, brightFractionE2)
-                              * smoothstep(FA_AWB_E2_MIN, FA_AWB_E2_FULL, a1.w));
-
-        float3 e3raw = a2.xyz / max(a2.w, 1.0e-4);
-        float meanEdge = a3.x / max(a2.w, 1.0e-4);
-        float meanAbsD = a4.z / max(a2.w, 1.0e-4);
-        float consistency = length(e3raw) / max(meanAbsD, 1.0e-4);
-        float3 e3 = FA_AwbNormLuma(e3raw);
-        float conf3 = FA_AwbPlausibility(e3)
-                    * smoothstep(0.005, 0.04, a2.w / max(validWeight, 1.0e-6))
-                    * smoothstep(FA_AWB_E3_MIN, FA_AWB_E3_FULL, a2.w)
-                    * smoothstep(0.002, 0.015, meanEdge)
-                    * (1.0 - smoothstep(0.8, 1.6, meanEdge))
-                    * exposureTerm
-                    * smoothstep(0.15, 0.45, consistency);
-        conf3 = max(conf3, aggFloor * smoothstep(FA_AWB_E3_MIN, FA_AWB_E3_FULL, a2.w) * exposureTerm);
-
-        float3 fused = float3(0.0, 0.0, 0.0);
-        float fusedConf = 0.0;
-        float agreement = 1.0;
-        float totalBase = conf1 + conf2 + conf3;
-        if (totalBase > 1.0e-4)
-        {
-            float3 d65 = FA_TempWhiteRGB(6500.0);
-            float3 c1 = FA_AwbCorrectionLog(e1, d65);
-            float3 c2 = FA_AwbCorrectionLog(e2, d65);
-            float3 c3 = FA_AwbCorrectionLog(e3, d65);
-            fused = (conf1 * c1 + conf2 * c2 + conf3 * c3) / totalBase;
-            fused = clamp(fused, -FA_AWB_GAIN_LIMIT_HI, FA_AWB_GAIN_LIMIT_HI);
-
-            float sigma2 = FA_AWB_AGREEMENT_SIGMA * FA_AWB_AGREEMENT_SIGMA;
-            float devCap = 4.0 * sigma2;
-            float d1 = min(dot(c1 - fused, c1 - fused), devCap);
-            float d2 = min(dot(c2 - fused, c2 - fused), devCap);
-            float d3 = min(dot(c3 - fused, c3 - fused), devCap);
-            float spreadW = (conf1 * d1 + conf2 * d2 + conf3 * d3) / totalBase;
-            float spreadU = 0.0;
-            float wU = 0.0;
-            float nv = 0.0;
-            if (conf1 > FA_AWB_SPREAD_MIN) { spreadU += conf1 * d1; wU += conf1; nv += 1.0; }
-            if (conf2 > FA_AWB_SPREAD_MIN) { spreadU += conf2 * d2; wU += conf2; nv += 1.0; }
-            if (conf3 > FA_AWB_SPREAD_MIN) { spreadU += conf3 * d3; wU += conf3; nv += 1.0; }
-            spreadU = (wU > 1.0e-6) ? (spreadU / wU) : 0.0;
-            float spread = max(spreadW, 0.5 * spreadU);
-            agreement = exp(-spread / sigma2);
-
-            float plausFused = FA_AwbPlausibility(FA_AwbNormLuma(exp(-fused)));
-            float flatGate = max(smoothstep(0.003, 0.02, stdC), uniformCast);
-            fusedConf = saturate(totalBase * 0.8) * agreement * plausFused * flatGate
-                      * dominancePenalty * bimodalPenalty;
-            fusedConf *= lerp(FA_AWB_SOLO_DISCOUNT, 1.0, saturate((nv - 1.0) / 2.0));
-            fusedConf = max(fusedConf, aggFloor * agreement * flatGate);
-        }
-
-        if (!FA_Finite1(fused.x) || !FA_Finite1(fused.y) || !FA_Finite1(fused.z) ||
-            !FA_Finite1(fusedConf))
-        {
-            fused = float3(0.0, 0.0, 0.0);
-            fusedConf = 0.0;
-        }
-
-        float frameTime = frametime * 0.001;
-        bool stalled = frameTime > 0.5;
-        float total = clamp(frameTime, 0.001, 0.5);
-        int steps = (int)ceil(total / 0.0333);
-        float sdt = total / (float)steps;
-
-        float gainLim = lerp(FA_AWB_GAIN_LIMIT_LOG, FA_AWB_GAIN_LIMIT_HI, agg * agg);
-        float3 est = clamp(fused * agg, -gainLim, gainLim);
-        bool evidence = haveScene && (fusedConf > 0.10);
+        float confSm = saturate(s0.w);
+        float3 tgt = s1.xyz;
+        float cutTimer = max(s1.w, 0.0);
+        float holdTimer = max(s2.x, 0.0);
+        float meanYPrev = s2.y;
+        float grayRnPrev = s2.z;
+        float grayBnPrev = s2.w;
+        float recentCut = saturate(s3.x);
+        bool hadTarget = (s3.y > 0.5);
+        bool hadScene = (s3.w > 0.5);
 
         if (!stalled)
         {
             float histDistance = tex2Dfetch(FA_StateStorage, int2(2, 0)).x;
-            if (!FA_Finite1(histDistance) || histDistance < 0.0 || histDistance > 4.0) histDistance = 0.0;
-            bool hadTarget = s2.w > 0.5;
-            bool prevScene = s3.w > 0.5;
-            bool sceneCut = false;
-            if (haveScene && hadTarget)
-            {
-                if (!prevScene)
-                {
-                    sceneCut = true;
-                }
-                else
-                {
-                    float lumaJump = abs(meanY - meanYPrev) / max(max(meanY, meanYPrev), 0.02);
-                    float chromaJump = abs(meanRn - meanRnPrev) + abs(meanBn - meanBnPrev);
-                    sceneCut = (chromaJump > FA_AWB_CUT_CHROMA)
-                            || (lumaJump > 0.40 && histDistance > 0.30)
-                            || (histDistance > 0.60);
-                }
-            }
+            if (!FA_Finite1(histDistance) || histDistance < 0.0 || histDistance > 4.0)
+                histDistance = 0.0;
 
-            float recentCut = sceneCut ? 1.0 : recentCutPrev * exp(-total / FA_AWB_CUT_BOOST_TAU);
+            bool jump = false;
+            if (haveScene && hadScene && hadTarget)
+            {
+                float lumaJump = abs(meanY - meanYPrev)
+                               / max(max(meanY, meanYPrev), 0.02);
+                float chromaJump = abs(FA_AwbGrayMu.x - grayRnPrev)
+                                 + abs(FA_AwbGrayMu.y - grayBnPrev);
+                jump = (chromaJump > FA_AWB_CUT_CHROMA)
+                    || (lumaJump > FA_AWB_CUT_LUMA && histDistance > FA_AWB_CUT_HIST_LO)
+                    || (histDistance > FA_AWB_CUT_HIST_HI);
+            }
+            cutTimer = jump ? (cutTimer + total) : 0.0;
+            bool cutEvent = cutTimer >= FA_AWB_CUT_CONFIRM;
+            if (cutEvent) cutTimer = 0.0;
+            if (cutEvent) recentCut = 1.0;
+            else recentCut *= exp(-total / FA_AWB_CUT_BOOST_TAU);
 
             confSm += (fusedConf - confSm) * (1.0 - exp(-total / FA_AWB_CONF_TAU));
             confSm = saturate(confSm);
-            if (sceneCut && fusedConf > confSm)
-                confSm = fusedConf;
+            if (cutEvent && fusedConf > confSm) confSm = fusedConf;
 
             if (evidence)
             {
                 holdTimer = 0.0;
-                float3 err = est - tgt;
-                float errMax = max(abs(err.r), max(abs(err.g), abs(err.b)));
-                if (errMax > FA_AWB_DEADBAND)
+                float3 eff = estC * clamp(fusedConf / FA_AWB_CONF_SCALE, 0.15, 1.0);
+                float3 err = eff - tgt;
+                if (length(err) > FA_AWB_DEADBAND)
                 {
-                    float trust = saturate(agreement) * saturate(confSm);
-                    float k = (1.0 - exp(-total / FA_AWB_TARGET_TAU)) * trust;
-                    float tgtCap = FA_AWB_TARGET_RATE * total * (1.0 + 3.0 * recentCut);
-                    tgt += clamp(err * k, -tgtCap, tgtCap);
+                    float trust = saturate(agree) * confSm;
+                    float k = (1.0 - exp(-total / (FA_AWB_TAU_TARGET / response))) * trust;
+                    float capRate = FA_AWB_TGT_RATE
+                                  * (1.0 + (FA_AWB_TGT_RATE_CUT - 1.0) * recentCut)
+                                  * response * total;
+                    tgt += clamp(err * k, -capRate, capRate);
                 }
             }
             else
@@ -1728,25 +1840,24 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
                 if (holdTimer > FA_AWB_HOLD_SECONDS)
                     tgt *= exp(-total * FA_AWB_RELAX_RATE);
             }
+            tgt = clamp(FA_AwbNeutralize(tgt), -FA_AWB_GAIN_LIMIT_HI, FA_AWB_GAIN_LIMIT_HI);
 
-            tgt -= dot(tgt, FA_LUMA);
-            tgt = clamp(tgt, -gainLim, gainLim);
-            tgt -= dot(tgt, FA_LUMA);
-            tgt = clamp(tgt, -gainLim, gainLim);
-
-            float tau = lerp(FA_AWB_CUR_TAU, FA_AWB_CUT_TAU, recentCut);
-            float rateCap = lerp(FA_AWB_MAX_RATE, FA_AWB_CUT_RATE, recentCut);
+            float gap = length(tgt - cur);
+            float gapS = saturate((gap - FA_AWB_TAU_GAP_LO)
+                                  / (FA_AWB_TAU_GAP_HI - FA_AWB_TAU_GAP_LO));
+            gapS = gapS * gapS * (3.0 - 2.0 * gapS);
+            float tau = lerp(FA_AWB_TAU_SLOW, FA_AWB_TAU_FAST, gapS) / response;
+            float rate = lerp(FA_AWB_RATE_CUR, FA_AWB_RATE_CUT, recentCut) * response;
+            int steps = (int)ceil(total / 0.0333);
+            float sdt = total / (float)steps;
             [loop]
             for (int st = 0; st < steps; ++st)
             {
                 float3 delta = tgt - cur;
-                float stepCap = rateCap * sdt;
+                float stepCap = rate * sdt;
                 cur += clamp(delta * (sdt / max(tau, sdt)), -stepCap, stepCap);
-                cur -= dot(cur, FA_LUMA);
+                cur = clamp(FA_AwbNeutralize(cur), -FA_AWB_GAIN_LIMIT_HI, FA_AWB_GAIN_LIMIT_HI);
             }
-            cur = clamp(cur, -gainLim, gainLim);
-            cur -= dot(cur, FA_LUMA);
-            cur = clamp(cur, -gainLim, gainLim);
 
             if (!FA_Finite1(cur.x) || !FA_Finite1(cur.y) || !FA_Finite1(cur.z))
                 cur = float3(0.0, 0.0, 0.0);
@@ -1756,25 +1867,24 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
                 tgt = cur;
 
             tex2Dstore(FA_AwbStateStorage, int2(0, 0), float4(cur, confSm));
-            tex2Dstore(FA_AwbStateStorage, int2(1, 0),
+            tex2Dstore(FA_AwbStateStorage, int2(1, 0), float4(tgt, cutTimer));
+            tex2Dstore(FA_AwbStateStorage, int2(2, 0),
                        float4(holdTimer,
                               haveScene ? meanY : meanYPrev,
-                              haveScene ? meanRn : meanRnPrev,
-                              haveScene ? meanBn : meanBnPrev));
-            tex2Dstore(FA_AwbStateStorage, int2(2, 0), float4(tgt, 1.0));
+                              haveScene ? FA_AwbGrayMu.x : grayRnPrev,
+                              haveScene ? FA_AwbGrayMu.y : grayBnPrev));
             tex2Dstore(FA_AwbStateStorage, int2(3, 0),
-                       float4(recentCut, evidence ? 1.0 : 0.0, agreement,
+                       float4(recentCut, evidence ? 1.0 : 0.0, agree,
                               haveScene ? 1.0 : 0.0));
         }
 
-        float3 applied = clamp(cur, -gainLim, gainLim);
-        float3 d65White = FA_TempWhiteRGB(6500.0);
+        float3 applied = clamp(cur, -FA_AWB_GAIN_LIMIT_HI, FA_AWB_GAIN_LIMIT_HI);
         float3 illum = FA_AwbNormLuma(d65White * exp(-applied));
         float3 lmsEstimate = mul(FA_RGB_TO_LMS, illum);
         float3 lmsNeutral = mul(FA_RGB_TO_LMS, d65White);
-        float3 awbGain = clamp(lmsNeutral / max(lmsEstimate, float3(1.0e-4, 1.0e-4, 1.0e-4)), 0.5, 2.0);
-
-        tex2Dstore(FA_WBStorage, int2(0, 0), float4(awbGain, 0.0));
+        float3 awbGain = clamp(lmsNeutral / max(lmsEstimate, float3(1.0e-4, 1.0e-4, 1.0e-4)),
+                               0.5, 2.0);
+        tex2Dstore(FA_WBStorage, int2(3, 0), float4(awbGain, 0.0));
     }
 }
 
@@ -1786,9 +1896,31 @@ void FA_GamutLutFillCS(uint3 id : SV_DispatchThreadID)
     if (tex2Dfetch(FA_StateStorage, int2(2, 0)).w > 0.5)
         return;
     float hue = -FA_PI + ((float)id.x + 0.5) * (FA_TWO_PI / (float)FA_GLUT_SIZE);
-    float L = ((float)id.y + 0.5) / (float)FA_GLUT_SIZE;
-    float Cmax = FA_GamutMaxChroma(L, cos(hue), sin(hue));
-    tex2Dstore(FA_GamutLutStorage, int2(id.x, id.y), float4(Cmax, 0.0, 0.0, 0.0));
+    float L = saturate(((float)id.y + 0.5) / (float)FA_GLUT_SIZE);
+    float Cmax = FA_CmaxExact(L, hue);
+    if (Cmax > 1.0e-6)
+    {
+        float ch = cos(hue);
+        float sh = sin(hue);
+        float3 rgb = FA_LinearFromOklab(float3(L, Cmax * ch, Cmax * sh));
+        if (min(rgb.r, min(rgb.g, rgb.b)) < -1.0e-4 || max(rgb.r, max(rgb.g, rgb.b)) > 1.0 + 1.0e-4)
+        {
+            float lo = 0.0;
+            float hi = Cmax;
+            [loop]
+            for (int it = 0; it < 24; ++it)
+            {
+                float mid = 0.5 * (lo + hi);
+                float3 rgbM = FA_LinearFromOklab(float3(L, mid * ch, mid * sh));
+                if (min(rgbM.r, min(rgbM.g, rgbM.b)) >= -1.0e-6 && max(rgbM.r, max(rgbM.g, rgbM.b)) <= 1.0 + 1.0e-6)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            Cmax = lo;
+        }
+    }
+    tex2Dstore(FA_GamutLutStorage, int2(id.x, id.y), float4(saturate(Cmax), 0.0, 0.0, 0.0));
 }
 
 float FA_GamutCmax(float L, float hue)
@@ -1803,18 +1935,30 @@ float4 FA_OutputPS(float4 position : SV_Position, float2 texcoord : TEXCOORD0) :
     float4 originalEncoded = tex2D(FA_BackBufferSampler, texcoord);
     float3 src = FA_Sanitize(FA_Decode(originalEncoded.rgb));
 
-    float3 wbGain = tex2Dfetch(FA_WBSampler, int2(0, 0)).rgb;
+    float3 awbGain = tex2Dfetch(FA_WBSampler, int2(3, 0)).rgb;
+    float3 ctRow0 = tex2Dfetch(FA_WBSampler, int2(0, 0)).rgb;
+    float3 ctRow1 = tex2Dfetch(FA_WBSampler, int2(1, 0)).rgb;
+    float3 ctRow2 = tex2Dfetch(FA_WBSampler, int2(2, 0)).rgb;
     float3 toneInput = src;
     if (AutoWhiteBalance)
     {
-        float3 corrected = FA_WhiteBalance(src, wbGain);
+        float3 corrected = FA_WhiteBalance(src, awbGain);
         float srcMax = max(src.r, max(src.g, src.b));
         float correctedMax = max(corrected.r, max(corrected.g, corrected.b));
         float roll = min(1.0 - smoothstep(0.80, 0.97, srcMax),
                          1.0 - smoothstep(0.985, 1.10, correctedMax));
         roll = min(roll, smoothstep(0.0, 0.02, min(src.r, min(src.g, src.b))));
-        toneInput = max(src + (corrected - src) * roll, 0.0);
+        float3 mixed = src + (corrected - src) * roll;
+        float3 tHi = saturate((1.0 - src) / max(mixed - src, 1.0e-6));
+        float3 tLo = saturate(src / max(src - mixed, 1.0e-6));
+        float3 tC = float3(1.0, 1.0, 1.0);
+        tC = (mixed > 1.0 + 1.0e-6) ? tHi : tC;
+        tC = (mixed < -1.0e-6) ? tLo : tC;
+        float t = min(tC.r, min(tC.g, tC.b));
+        toneInput = max(src + (mixed - src) * t, 0.0);
     }
+
+    toneInput = float3(dot(ctRow0, toneInput), dot(ctRow1, toneInput), dot(ctRow2, toneInput));
 
     float gainEV = tex2Dfetch(FA_StateSampler, int2(2, 0)).z;
     if (!FA_Finite1(gainEV)) gainEV = 0.0;
@@ -1830,58 +1974,52 @@ float4 FA_OutputPS(float4 position : SV_Position, float2 texcoord : TEXCOORD0) :
         float3 curved = clamp(max(FA_FromRec2020(FA_Outset(curvedRec)), 0.0), 0.0, 1.0);
 
         float3 inLab = FA_OklabFromLinear(toneInput);
-        float3 lab = FA_OklabFromLinear(curved);
-
         float inputChroma = length(inLab.yz);
-        float inputHue = (inputChroma < FA_EPS_LUMA) ? 0.0 : atan2(inLab.z, inLab.y);
+        float inputSaturation = inputChroma / max(inLab.x, FA_EPS_LUMA);
 
-        float theta = 0.0;
-        float2 ab = 0.0;
-        if (inputChroma >= FA_EPS_LUMA)
-        {
-            float curvedChroma = length(lab.yz);
-            float inputRelativeChroma = inputChroma / max(inLab.x, FA_EPS_LUMA);
-            float curvedRelativeChroma = curvedChroma / max(lab.x, FA_EPS_LUMA);
-            float saturationRatio = curvedRelativeChroma / max(inputRelativeChroma, FA_EPS_LUMA);
-            float chromaScale = min(1.0, min(saturationRatio, 1.0) / max(saturationRatio, FA_EPS_RATIO));
+        float3 labOut = FA_OklabFromLinear(curved);
+        float L = labOut.x;
+        float a = labOut.y;
+        float b = labOut.z;
+        float C = length(float2(a, b));
 
-            lab.yz *= chromaScale;
-            curvedChroma *= chromaScale;
+        float chromaScale = min(1.0, inputSaturation * max(L, FA_EPS_LUMA) / max(C, FA_EPS_RATIO));
+        a *= chromaScale;
+        b *= chromaScale;
+        C *= chromaScale;
 
-            float curvedHue = (curvedChroma < FA_EPS_LUMA) ? 0.0 : atan2(lab.z, lab.y);
-            float hueDelta = FA_WrapAngle(inputHue - curvedHue);
-            float hueWeight = smoothstep(0.0, 0.01, inputChroma)
-                            * smoothstep(0.002, 0.012, inputRelativeChroma);
-            theta = hueDelta * (HueRestoration / 100.0) * hueWeight;
-            ab = lab.yz;
-        }
-
-        float cs = cos(theta);
-        float sn = sin(theta);
-        float3 balanced = FA_LinearFromOklab(float3(lab.x, ab.x * cs - ab.y * sn, ab.x * sn + ab.y * cs));
-        if (!AutoWhiteBalance)
-            balanced = FA_WhiteBalance(balanced, wbGain);
-
-        float3 labOut = FA_OklabFromLinear(max(balanced, 0.0));
-        float L = clamp(labOut.x, 0.0, 1.0);
-        float C = length(labOut.yz);
+        L = clamp(L, 0.0, 1.0);
 
         float3 outLinear;
         if (C > FA_EPS_RATIO)
         {
-            float hue = atan2(labOut.z, labOut.y);
-            float ch = cos(hue);
-            float sh = sin(hue);
-            float Cmax = FA_GamutCmax(L, hue);
+            float phi = atan2(b, a);
+            float gate = smoothstep(0.0008, 0.004, inputChroma)
+                       * smoothstep(0.004, 0.03, inputSaturation);
+            if (gate > 0.0)
+            {
+                float3 iptIn = FA_IPTFromLab(inLab);
+                float3 ipt0 = FA_IPTFromLab(float3(L, C * cos(phi), C * sin(phi)));
+                float target = atan2(ipt0.z, ipt0.y)
+                             + gate * FA_WrapAngle(atan2(iptIn.z, iptIn.y) - atan2(ipt0.z, ipt0.y));
+                [unroll]
+                for (int hu = 0; hu < 3; ++hu)
+                {
+                    float Cmax = FA_GamutCmax(L, phi);
+                    float x = C / max(Cmax, FA_EPS_RATIO);
+                    float Cp = FA_CompressiveRolloff(x, GamutRolloffStart) * Cmax;
+                    float3 ipt = FA_IPTFromLab(float3(L, Cp * cos(phi), Cp * sin(phi)));
+                    phi += clamp(FA_WrapAngle(target - atan2(ipt.z, ipt.y)), -0.6, 0.6);
+                }
+            }
+            float Cmax = FA_GamutCmax(L, phi);
             float x = C / max(Cmax, FA_EPS_RATIO);
             float Cp = FA_CompressiveRolloff(x, GamutRolloffStart) * Cmax;
-
-            outLinear = clamp(FA_LinearFromOklab(float3(L, Cp * ch, Cp * sh)), 0.0, 1.0);
+            outLinear = clamp(FA_LinearFromOklab(float3(L, Cp * cos(phi), Cp * sin(phi))), 0.0, 1.0);
         }
         else
         {
-            float grey = L * L * L;
-            outLinear = float3(grey, grey, grey);
+            outLinear = float3(L * L * L, L * L * L, L * L * L);
         }
 
         encoded = FA_Encode(clamp(outLinear, 0.0, 1.0));
@@ -1921,8 +2059,6 @@ float4 FA_OutputPS(float4 position : SV_Position, float2 texcoord : TEXCOORD0) :
         {
             balanced = toneInput * gain;
         }
-        if (!AutoWhiteBalance)
-            balanced = FA_WhiteBalance(balanced, wbGain);
         encoded = FA_Encode(clamp(max(balanced, 0.0), 0.0, 1.0));
     }
     encoded = min(FA_Sanitize(encoded), 1.0);
