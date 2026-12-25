@@ -231,6 +231,15 @@ uniform float frametime < source = "frametime"; >;
 #define FA_AWB_GROUPS_X (((BUFFER_WIDTH) + FA_AWB_GROUP_SIZE - 1) / FA_AWB_GROUP_SIZE)
 #define FA_AWB_GROUPS_Y (((BUFFER_HEIGHT) + FA_AWB_GROUP_SIZE - 1) / FA_AWB_GROUP_SIZE)
 #define FA_GLUT_SIZE (1024)
+#define FA_GLUT_SCAN (64)
+#define FA_GLUT_BISECT (16)
+#define FA_IPT_POW (0.43)
+#define FA_IPT_POW_INV (2.3255813953488377)
+#define FA_HUE_GATE_C_LO (0.0016)
+#define FA_HUE_GATE_C_HI (0.0056)
+#define FA_HUE_GATE_S_LO (0.009)
+#define FA_HUE_GATE_S_HI (0.067)
+#define FA_GAMUT_TEST_EPS (1.0e-3)
 #define FA_AWB_RED_SLOTS (256)
 #define FA_AWB_REC (5)
 #define FA_AWB_DARK_MIN (0.0015)
@@ -528,41 +537,6 @@ void FA_FillLutSh(uint lane, float gain, float uK, float alpha)
     }
 }
 
-float FA_SignedCbrt(float c)
-{
-    return sign(c) * pow(abs(c), 1.0 / 3.0);
-}
-
-float3 FA_OklabFromLinear(float3 rgb)
-{
-    float3 lms;
-    lms.x = dot(float3(0.4122214708, 0.5363325363, 0.0514459929), rgb);
-    lms.y = dot(float3(0.2119034982, 0.6806995451, 0.1073969566), rgb);
-    lms.z = dot(float3(0.0883024619, 0.2817188376, 0.6299787005), rgb);
-    float3 lmsP = float3(FA_SignedCbrt(lms.x), FA_SignedCbrt(lms.y), FA_SignedCbrt(lms.z));
-    return float3(
-        dot(float3(0.2104542553, 0.7936177850, -0.0040720468), lmsP),
-        dot(float3(1.9779984951, -2.4285922050, 0.4505937099), lmsP),
-        dot(float3(0.0259040371, 0.7827717662, -0.8086757660), lmsP));
-}
-
-float3 FA_LinearFromOklab(float3 lab)
-{
-    float L = lab.x;
-    float a = lab.y;
-    float b = lab.z;
-    float lp = L + 0.3963377774 * a + 0.2158037573 * b;
-    float mp = L - 0.1055613458 * a - 0.0638541728 * b;
-    float sp = L - 0.0894841775 * a - 1.2914855480 * b;
-    float l = lp * lp * lp;
-    float m = mp * mp * mp;
-    float s = sp * sp * sp;
-    return float3(
-         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
-}
-
 float3 FA_Rec2020(float3 rgb)
 {
     return float3(
@@ -600,144 +574,51 @@ float FA_WrapAngle(float a)
     return a - FA_TWO_PI * floor((a + FA_PI) / FA_TWO_PI);
 }
 
-float FA_CompressiveRolloff(float x, float start)
+float FA_CompressChroma(float x, float knee)
 {
-    if (x <= start) return x;
-
-    float endValue = 0.5 * (1.0 + start);
-    if (x < 1.0)
-    {
-        float t = (x - start) / (1.0 - start);
-        return start + (1.0 - start) * (t - 0.5 * t * t);
-    }
-
-    float over = x - 1.0;
-    return 1.0 - (1.0 - endValue) / (1.0 + 4.0 * over * over);
+    float e = 0.5 * (1.0 + knee);
+    float t = max((x - knee) / max(1.0 - knee, FA_EPS_RATIO), 0.0);
+    float mid = knee + (1.0 - knee) * (t - t * t * t + 0.5 * t * t * t * t);
+    float u = max(x - 1.0, 0.0);
+    float tail = 1.0 - (1.0 - e) / (1.0 + u * u * u * u);
+    return (x <= knee) ? x : ((x <= 1.0) ? mid : tail);
 }
 
-static const float3 FA_HUE_DIR_A = float3(0.3963377774, -0.1055613458, -0.0894841775);
-static const float3 FA_HUE_DIR_B = float3(0.2158037573, -0.0638541728, -1.2914855480);
+static const float3x3 FA_RGB_TO_LMSI = float3x3(
+    0.3139254489, 0.6394773455, 0.0465972056,
+    0.1517009343, 0.7482495906, 0.1000494750,
+    0.0177500401, 0.1094476209, 0.8728023390);
 
-static const float3x3 FA_LAB_TO_LMSP = float3x3(
-    1.0,  0.3963377774,  0.2158037573,
-    1.0, -0.1055613458, -0.0638541728,
-    1.0, -0.0894841775, -1.2914855480);
+static const float3x3 FA_LMSI_TO_RGB = float3x3(
+    5.4338126409, -4.6801238910,  0.2463112502,
+   -1.1050109912, 2.3108580701, -0.2058470789,
+    0.0281106689, -0.1947066674, 1.1665959985);
 
-static const float3x3 FA_OKLMS_TO_LMSIPT = float3x3(
-     0.46845327034093726,  0.59771988134625997, -0.066187650072517062,
-    -0.33106476285838904,  1.38051628174066200, -0.049505135803232958,
-    -0.070140916942958723, -0.38709946881312923,  1.4574310239989681);
+static const float3x3 FA_LMSI_TO_IPT = float3x3(
+    0.4000,  0.4000,  0.2000,
+    4.4550, -4.8510,  0.3960,
+    0.8056,  0.3572, -1.1628);
 
-static const float3x3 FA_LMSIPT_TO_IPT = float3x3(
-    0.4,    0.4,    0.2,
-    4.455, -4.851,  0.396,
-    0.8056, 0.3572, -1.1628);
+static const float3x3 FA_IPT_TO_LMSI = float3x3(
+    1.0,  0.0975689305,  0.2052264332,
+    1.0, -0.1138764855,  0.1332171584,
+    1.0,  0.0326151099, -0.6768871831);
 
-float FA_CubicFirstExit(float a0, float a1, float a2, float a3, float vSign)
+static const float3 FA_IPT_DIR_A = float3(0.0975689305, -0.1138764855, 0.0326151099);
+static const float3 FA_IPT_DIR_B = float3(0.2052264332, 0.1332171584, -0.6768871831);
+
+float3 FA_IPTFromLinear(float3 rgb)
 {
-    float m = max(max(abs(a0), abs(a1)), max(abs(a2), abs(a3)));
-    if (!(m > 1.0e-30)) return 1.0e30;
-    float n0 = a0 / m;
-    float n1 = a1 / m;
-    float n2 = a2 / m;
-    float n3 = a3 / m;
-    float r0 = 1.0e30;
-    float r1 = 1.0e30;
-    float r2 = 1.0e30;
-    if (abs(n3) < 1.0e-10)
-    {
-        if (abs(n2) < 1.0e-10)
-        {
-            if (abs(n1) > 1.0e-10) r0 = -n0 / n1;
-        }
-        else
-        {
-            float disc = n1 * n1 - 4.0 * n2 * n0;
-            if (disc >= 0.0)
-            {
-                float sq = sqrt(disc);
-                r0 = (-n1 - sq) / (2.0 * n2);
-                r1 = (-n1 + sq) / (2.0 * n2);
-            }
-        }
-    }
-    else
-    {
-        float b = n2 / n3;
-        float c = n1 / n3;
-        float d = n0 / n3;
-        float p = c - b * b / 3.0;
-        float q = 2.0 * b * b * b / 27.0 - b * c / 3.0 + d;
-        float disc = q * q * 0.25 + p * p * p / 27.0;
-        if (disc > 0.0)
-        {
-            float sq = sqrt(disc);
-            r0 = FA_SignedCbrt(-q * 0.5 + sq) + FA_SignedCbrt(-q * 0.5 - sq) - b / 3.0;
-        }
-        else
-        {
-            float pp = min(p, 0.0);
-            float mm = 2.0 * sqrt(-pp / 3.0);
-            float arg = (pp < -1.0e-12) ? clamp(3.0 * q / (pp * mm), -1.0, 1.0) : 1.0;
-            float phiA = acos(arg) / 3.0;
-            r0 = mm * cos(phiA) - b / 3.0;
-            r1 = mm * cos(phiA - FA_TWO_PI / 3.0) - b / 3.0;
-            r2 = mm * cos(phiA - 2.0 * FA_TWO_PI / 3.0) - b / 3.0;
-        }
-    }
-    float best = 1.0e30;
-    [unroll]
-    for (int k = 0; k < 3; ++k)
-    {
-        float r = (k == 0) ? r0 : ((k == 1) ? r1 : r2);
-        if (r > 1.0e-7 && r < best && FA_Finite1(r))
-        {
-            [unroll]
-            for (int it = 0; it < 2; ++it)
-            {
-                float fr = ((n3 * r + n2) * r + n1) * r + n0;
-                float dr = (3.0 * n3 * r + 2.0 * n2) * r + n1;
-                r -= (abs(dr) > 1.0e-9) ? (fr / dr) : 0.0;
-            }
-            if (r > 1.0e-7 && r < best && FA_Finite1(r))
-            {
-                float dr = (3.0 * n3 * r + 2.0 * n2) * r + n1;
-                if (vSign * dr > 0.0) best = r;
-            }
-        }
-    }
-    return best;
+    float3 lms = max(mul(FA_RGB_TO_LMSI, rgb), 0.0);
+    float3 lmsp = pow(lms, FA_IPT_POW);
+    return mul(FA_LMSI_TO_IPT, lmsp);
 }
 
-float FA_CmaxExact(float L, float hue)
+float3 FA_LinearFromIPT(float3 ipt)
 {
-    if (L <= FA_EPS_LUMA || L >= 1.0 - FA_EPS_LUMA) return 0.0;
-    float ch = cos(hue);
-    float sh = sin(hue);
-    float3 d = FA_HUE_DIR_A * ch + FA_HUE_DIR_B * sh;
-    float3 d2 = d * d;
-    float3 d3 = d2 * d;
-    float3 md1 = mul(FA_LMS_TO_RGB, d);
-    float3 md2 = mul(FA_LMS_TO_RGB, d2);
-    float3 md3 = mul(FA_LMS_TO_RGB, d3);
-    float L2 = L * L;
-    float L3 = L2 * L;
-    float best = FA_CubicFirstExit(L3 - 1.0, 3.0 * L2 * md1.x, 3.0 * L * md2.x, md3.x, 1.0);
-    best = min(best, FA_CubicFirstExit(L3, 3.0 * L2 * md1.x, 3.0 * L * md2.x, md3.x, -1.0));
-    best = min(best, FA_CubicFirstExit(L3 - 1.0, 3.0 * L2 * md1.y, 3.0 * L * md2.y, md3.y, 1.0));
-    best = min(best, FA_CubicFirstExit(L3, 3.0 * L2 * md1.y, 3.0 * L * md2.y, md3.y, -1.0));
-    best = min(best, FA_CubicFirstExit(L3 - 1.0, 3.0 * L2 * md1.z, 3.0 * L * md2.z, md3.z, 1.0));
-    best = min(best, FA_CubicFirstExit(L3, 3.0 * L2 * md1.z, 3.0 * L * md2.z, md3.z, -1.0));
-    return clamp(best, 0.0, 0.5);
-}
-
-float3 FA_IPTFromLab(float3 lab)
-{
-    float3 lmsP = mul(FA_LAB_TO_LMSP, lab);
-    float3 lms = lmsP * lmsP * lmsP;
-    float3 lmsI = mul(FA_OKLMS_TO_LMSIPT, lms);
-    float3 lmsIp = sign(lmsI) * pow(abs(lmsI), 0.43);
-    return mul(FA_LMSIPT_TO_IPT, lmsIp);
+    float3 lmsp = mul(FA_IPT_TO_LMSI, ipt);
+    float3 lms = sign(lmsp) * pow(abs(lmsp), FA_IPT_POW_INV);
+    return mul(FA_LMSI_TO_RGB, lms);
 }
 
 float FA_IGN(float x, float y)
@@ -1888,6 +1769,31 @@ void FA_AwbStateCS(uint3 tid : SV_GroupThreadID)
     }
 }
 
+float FA_DipEdge(float I, float3 dir, int c, float lo, float hiC)
+{
+    float3 lmsp = I + lo * dir;
+    float3 lms = sign(lmsp) * pow(abs(lmsp), FA_IPT_POW_INV);
+    float3 rgb = mul(FA_LMSI_TO_RGB, lms);
+    float vLoCh = rgb[c % 3];
+    float vLo = (c < 3) ? -vLoCh : (vLoCh - 1.0);
+    bool loViol = (vLo > 0.0);
+    [loop]
+    for (int it = 0; it < FA_GLUT_BISECT; ++it)
+    {
+        float mid = 0.5 * (lo + hiC);
+        float3 lmsp2 = I + mid * dir;
+        float3 lms2 = sign(lmsp2) * pow(abs(lmsp2), FA_IPT_POW_INV);
+        float3 rgb2 = mul(FA_LMSI_TO_RGB, lms2);
+        float vCh = rgb2[c % 3];
+        float v = (c < 3) ? -vCh : (vCh - 1.0);
+        if ((v > 0.0) == loViol)
+            lo = mid;
+        else
+            hiC = mid;
+    }
+    return 0.5 * (lo + hiC);
+}
+
 [numthreads(8, 8, 1)]
 void FA_GamutLutFillCS(uint3 id : SV_DispatchThreadID)
 {
@@ -1896,38 +1802,113 @@ void FA_GamutLutFillCS(uint3 id : SV_DispatchThreadID)
     if (tex2Dfetch(FA_StateStorage, int2(2, 0)).w > 0.5)
         return;
     float hue = -FA_PI + ((float)id.x + 0.5) * (FA_TWO_PI / (float)FA_GLUT_SIZE);
-    float L = saturate(((float)id.y + 0.5) / (float)FA_GLUT_SIZE);
-    float Cmax = FA_CmaxExact(L, hue);
-    if (Cmax > 1.0e-6)
+    float I = (float)id.y / (float)(FA_GLUT_SIZE - 1);
+
+    if (id.y == 0 || id.y == FA_GLUT_SIZE - 1)
     {
-        float ch = cos(hue);
-        float sh = sin(hue);
-        float3 rgb = FA_LinearFromOklab(float3(L, Cmax * ch, Cmax * sh));
-        if (min(rgb.r, min(rgb.g, rgb.b)) < -1.0e-4 || max(rgb.r, max(rgb.g, rgb.b)) > 1.0 + 1.0e-4)
+        tex2Dstore(FA_GamutLutStorage, int2(id.x, id.y), float4(0.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    float ch = cos(hue);
+    float sh = sin(hue);
+    float3 dir = FA_IPT_DIR_A * ch + FA_IPT_DIR_B * sh;
+
+    int rs[12];
+    int re[12];
+    int nr[6];
+    bool prevOut[6];
+    [unroll]
+    for (int c0 = 0; c0 < 6; ++c0)
+    {
+        nr[c0] = 0;
+        prevOut[c0] = false;
+    }
+    [loop]
+    for (int k = 0; k < FA_GLUT_SCAN; ++k)
+    {
+        float C = (float)(k + 1) / (float)FA_GLUT_SCAN;
+        float3 lmsp = I + C * dir;
+        float3 lms = sign(lmsp) * pow(abs(lmsp), FA_IPT_POW_INV);
+        float3 rgb = mul(FA_LMSI_TO_RGB, lms);
+        [unroll]
+        for (int c = 0; c < 6; ++c)
         {
-            float lo = 0.0;
-            float hi = Cmax;
-            [loop]
-            for (int it = 0; it < 24; ++it)
+            float vCh = rgb[c % 3];
+            float v = (c < 3) ? -vCh : (vCh - 1.0);
+            bool o = (v > 0.0);
+            if (o)
             {
-                float mid = 0.5 * (lo + hi);
-                float3 rgbM = FA_LinearFromOklab(float3(L, mid * ch, mid * sh));
-                if (min(rgbM.r, min(rgbM.g, rgbM.b)) >= -1.0e-6 && max(rgbM.r, max(rgbM.g, rgbM.b)) <= 1.0 + 1.0e-6)
-                    lo = mid;
+                if (!prevOut[c])
+                {
+                    int slot = min(nr[c], 1);
+                    rs[c * 2 + slot] = k;
+                    re[c * 2 + slot] = k;
+                    nr[c] = min(nr[c] + 1, 2);
+                }
                 else
-                    hi = mid;
+                {
+                    re[c * 2 + min(nr[c], 2) - 1] = k;
+                }
             }
-            Cmax = lo;
+            prevOut[c] = o;
+        }
+    }
+
+    float dipA[12];
+    float dipB[12];
+    int nd = 0;
+    [unroll]
+    for (int c2 = 0; c2 < 6; ++c2)
+    {
+        [unroll]
+        for (int r = 0; r < 2; ++r)
+        {
+            if (r < nr[c2])
+            {
+                int kS = rs[c2 * 2 + r];
+                int kE = re[c2 * 2 + r];
+                float a = FA_DipEdge(I, dir, c2,
+                                     (kS == 0) ? 0.0 : (float)kS / (float)FA_GLUT_SCAN,
+                                     (float)(kS + 1) / (float)FA_GLUT_SCAN);
+                float b = (kE + 1 >= FA_GLUT_SCAN)
+                        ? 1.0
+                        : FA_DipEdge(I, dir, c2,
+                                     (float)(kE + 1) / (float)FA_GLUT_SCAN,
+                                     (float)(kE + 2) / (float)FA_GLUT_SCAN);
+                dipA[nd] = a;
+                dipB[nd] = b;
+                ++nd;
+            }
+        }
+    }
+
+    float Cmax = 0.0;
+    [unroll]
+    for (int d = 0; d < 12; ++d)
+    {
+        if (d < nd)
+        {
+            bool inside = false;
+            [unroll]
+            for (int e = 0; e < 12; ++e)
+            {
+                if (e != d && e < nd && dipA[d] > dipA[e] && dipA[d] < dipB[e])
+                    inside = true;
+            }
+            if (!inside)
+                Cmax = max(Cmax, dipA[d]);
         }
     }
     tex2Dstore(FA_GamutLutStorage, int2(id.x, id.y), float4(saturate(Cmax), 0.0, 0.0, 0.0));
 }
 
-float FA_GamutCmax(float L, float hue)
+float FA_GamutCmax(float I, float hue)
 {
     hue = FA_Finite1(hue) ? hue : 0.0;
-    L = FA_Finite1(L) ? saturate(L) : 0.0;
-    return tex2D(FA_GamutLutSampler, float2((hue + FA_PI) / FA_TWO_PI, L)).r;
+    I = FA_Finite1(I) ? saturate(I) : 0.0;
+    float v = (I * (FA_GLUT_SIZE - 1) + 0.5) / FA_GLUT_SIZE;
+    return tex2D(FA_GamutLutSampler, float2((hue + FA_PI) / FA_TWO_PI, v)).r;
 }
 
 float4 FA_OutputPS(float4 position : SV_Position, float2 texcoord : TEXCOORD0) : SV_Target
@@ -1973,54 +1954,40 @@ float4 FA_OutputPS(float4 position : SV_Position, float2 texcoord : TEXCOORD0) :
                                   FA_LUTFetch(recIn.b, gainEV));
         float3 curved = clamp(max(FA_FromRec2020(FA_Outset(curvedRec)), 0.0), 0.0, 1.0);
 
-        float3 inLab = FA_OklabFromLinear(toneInput);
-        float inputChroma = length(inLab.yz);
-        float inputSaturation = inputChroma / max(inLab.x, FA_EPS_LUMA);
+        float3 vin = FA_IPTFromLinear(toneInput);
+        float3 vout = FA_IPTFromLinear(curved);
+        float I = vout.x;
+        float P = vout.y;
+        float T = vout.z;
+        float C = sqrt(P * P + T * T);
+        float C_in = length(vin.yz);
+        float S_in = C_in / max(vin.x, FA_EPS_LUMA);
 
-        float3 labOut = FA_OklabFromLinear(curved);
-        float L = labOut.x;
-        float a = labOut.y;
-        float b = labOut.z;
-        float C = length(float2(a, b));
+        float gate = smoothstep(FA_HUE_GATE_C_LO, FA_HUE_GATE_C_HI, C_in)
+                   * smoothstep(FA_HUE_GATE_S_LO, FA_HUE_GATE_S_HI, S_in);
+        float h_in = atan2(vin.z, vin.y);
+        float h_out = atan2(T, P);
+        float theta = gate * FA_WrapAngle(h_in - h_out);
+        float st;
+        float ct;
+        sincos(theta, st, ct);
+        float Pr = P * ct - T * st;
+        float Tr = P * st + T * ct;
 
-        float chromaScale = min(1.0, inputSaturation * max(L, FA_EPS_LUMA) / max(C, FA_EPS_RATIO));
-        a *= chromaScale;
-        b *= chromaScale;
-        C *= chromaScale;
+        float scale = min(1.0, S_in * max(I, FA_EPS_LUMA) / max(C, FA_EPS_RATIO));
+        Pr *= scale;
+        Tr *= scale;
+        float Cf = scale * C;
+        float phi = FA_WrapAngle(h_out + theta);
 
-        L = clamp(L, 0.0, 1.0);
-
-        float3 outLinear;
-        if (C > FA_EPS_RATIO)
-        {
-            float phi = atan2(b, a);
-            float gate = smoothstep(0.0008, 0.004, inputChroma)
-                       * smoothstep(0.004, 0.03, inputSaturation);
-            if (gate > 0.0)
-            {
-                float3 iptIn = FA_IPTFromLab(inLab);
-                float3 ipt0 = FA_IPTFromLab(float3(L, C * cos(phi), C * sin(phi)));
-                float target = atan2(ipt0.z, ipt0.y)
-                             + gate * FA_WrapAngle(atan2(iptIn.z, iptIn.y) - atan2(ipt0.z, ipt0.y));
-                [unroll]
-                for (int hu = 0; hu < 3; ++hu)
-                {
-                    float Cmax = FA_GamutCmax(L, phi);
-                    float x = C / max(Cmax, FA_EPS_RATIO);
-                    float Cp = FA_CompressiveRolloff(x, GamutRolloffStart) * Cmax;
-                    float3 ipt = FA_IPTFromLab(float3(L, Cp * cos(phi), Cp * sin(phi)));
-                    phi += clamp(FA_WrapAngle(target - atan2(ipt.z, ipt.y)), -0.6, 0.6);
-                }
-            }
-            float Cmax = FA_GamutCmax(L, phi);
-            float x = C / max(Cmax, FA_EPS_RATIO);
-            float Cp = FA_CompressiveRolloff(x, GamutRolloffStart) * Cmax;
-            outLinear = clamp(FA_LinearFromOklab(float3(L, Cp * cos(phi), Cp * sin(phi))), 0.0, 1.0);
-        }
-        else
-        {
-            outLinear = float3(L * L * L, L * L * L, L * L * L);
-        }
+        float3 rgbRot = FA_LinearFromIPT(float3(I, P * ct - T * st, P * st + T * ct));
+        bool rotIn = all(rgbRot >= -FA_GAMUT_TEST_EPS) && all(rgbRot <= 1.0 + FA_GAMUT_TEST_EPS);
+        float Cmax = FA_GamutCmax(I, phi);
+        Cmax = rotIn ? max(Cmax, C) : Cmax;
+        float x = Cf / max(Cmax, FA_EPS_RATIO);
+        float y = FA_CompressChroma(x, GamutRolloffStart);
+        float fac = y * Cmax / max(Cf, FA_EPS_RATIO);
+        float3 outLinear = FA_LinearFromIPT(float3(I, Pr * fac, Tr * fac));
 
         encoded = FA_Encode(clamp(outLinear, 0.0, 1.0));
         if (Dithering)
